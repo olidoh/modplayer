@@ -95,6 +95,8 @@ class PlayerWidget : AppWidgetProvider() {
         val cover: File?,
         val shuffle: Boolean,
         val repeatMode: Int,
+        /** Radiosender: nur Play/Pause anzeigen */
+        val radio: Boolean = false,
     )
 
     companion object {
@@ -112,6 +114,7 @@ class PlayerWidget : AppWidgetProvider() {
         private const val KEY_COVER = "cover"
         private const val KEY_SHUFFLE = "shuffle"
         private const val KEY_REPEAT = "repeat"
+        private const val KEY_RADIO = "radio"
 
         private fun prefs(context: Context) = context.getSharedPreferences("widget", Context.MODE_PRIVATE)
 
@@ -126,6 +129,7 @@ class PlayerWidget : AppWidgetProvider() {
                 .putString(KEY_COVER, s.cover?.absolutePath)
                 .putBoolean(KEY_SHUFFLE, s.shuffle)
                 .putInt(KEY_REPEAT, s.repeatMode)
+                .putBoolean(KEY_RADIO, s.radio)
                 .commit()
             render(context)
         }
@@ -174,6 +178,10 @@ class PlayerWidget : AppWidgetProvider() {
             views.setInt(R.id.widget_shuffle, "setColorFilter", if (p.getBoolean(KEY_SHUFFLE, false)) accent else off)
             listOf(R.id.widget_prev, R.id.widget_play, R.id.widget_next).forEach { views.setInt(it, "setColorFilter", normal) }
             views.setInt(R.id.widget_like, "setColorFilter", accent)
+            // Beim Radio gibt es kein Weiter/Zurück/Zufall/Wiederholen
+            val trackControls = if (p.getBoolean(KEY_RADIO, false)) View.GONE else View.VISIBLE
+            listOf(R.id.widget_repeat, R.id.widget_prev, R.id.widget_next, R.id.widget_shuffle)
+                .forEach { views.setViewVisibility(it, trackControls) }
 
             val bitmap = p.getString(KEY_COVER, null)?.let { path ->
                 runCatching { BitmapFactory.decodeFile(path, BitmapFactory.Options().apply { inSampleSize = 2 }) }.getOrNull()

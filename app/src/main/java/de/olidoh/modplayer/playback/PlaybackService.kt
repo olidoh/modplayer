@@ -179,7 +179,8 @@ class PlaybackService : MediaSessionService() {
             val cover = trackId?.let { c.covers.get(Cover(it, parentId)) }
             PlayerWidget.update(
                 applicationContext,
-                PlayerWidget.State(title, subtitle, playing, trackId, liked, cover, shuffle, repeat),
+                PlayerWidget.State(title, subtitle, playing, trackId, liked, cover, shuffle, repeat,
+                    radio = mediaId?.startsWith(RADIO_PREFIX) == true),
             )
         }
     }
