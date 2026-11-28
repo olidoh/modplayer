@@ -283,6 +283,14 @@ class LibraryRepository(
             }
         }.map { it.id }.distinct()
 
+        // Eine Datei namens „mag ich“ füllt die automatische „Mag ich“-Playlist statt eine neue anzulegen.
+        if (M3u.norm(name).replace(" ", "") == "magich") {
+            val existing = dao.trackIdsOfPlaylist(AppDatabase.LIKED_ID).toSet()
+            // Reihenfolge der Datei beibehalten: erster Eintrag steht oben
+            ids.filter { it !in existing }.asReversed().forEach { setLiked(it, true) }
+            return ImportResult("Mag ich", ids.size, entries.size)
+        }
+
         var finalName = name.trim().ifBlank { "Import" }
         if (dao.playlistsByName(finalName).isNotEmpty()) finalName += " (Import)"
         val playlist = if (uid != null) Playlist(name = finalName, uid = uid) else Playlist(name = finalName)
