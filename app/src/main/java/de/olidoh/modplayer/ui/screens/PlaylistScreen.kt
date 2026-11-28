@@ -28,7 +28,14 @@ fun PlaylistScreen(id: Long, onBack: () -> Unit) {
     val c = LocalContext.current.container
     val scope = rememberCoroutineScope()
     val info by remember(id) { c.repo.playlist(id) }.collectAsStateWithLifecycle(null)
-    val tracks by remember(id) { c.repo.playlistTracks(id) }.collectAsStateWithLifecycle(emptyList())
+    val rawTracks by remember(id) { c.repo.playlistTracks(id) }.collectAsStateWithLifecycle(emptyList())
+    val sortValue by c.settings.playlistSort.collectAsStateWithLifecycle()
+    val sort = if (id == AppDatabase.TOP_ID) TrackSort.DEFAULT else TrackSort.of(sortValue)
+    val isLikedList = id == AppDatabase.LIKED_ID
+    // „Mag ich“ speichert neue Titel oben, andere Playlists unten
+    val tracks = remember(rawTracks, sort) {
+        rawTracks.sortTracks(sort) { if (isLikedList) rawTracks else rawTracks.asReversed() }
+    }
     val liked by c.repo.likedIds.collectAsStateWithLifecycle(emptySet())
     val player by c.player.state.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
@@ -62,6 +69,7 @@ fun PlaylistScreen(id: Long, onBack: () -> Unit) {
                 title = { Text(playlist?.name ?: "", maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Zurück") } },
                 actions = {
+                    if (!isTop) SortButton(sort, "Reihenfolge der Playlist") { c.settings.setPlaylistSort(it.ordinal) }
                     if (playlist != null && playlist.type == de.olidoh.modplayer.data.PlaylistType.USER) {
                         Box {
                             IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, "Mehr") }

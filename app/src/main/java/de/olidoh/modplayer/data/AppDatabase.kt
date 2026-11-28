@@ -9,7 +9,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
     entities = [Track::class, Playlist::class, PlaylistEntry::class, RadioStation::class, Deletion::class, Play::class],
-    version = 4,
+    version = 5,
     exportSchema = false,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -36,7 +36,7 @@ abstract class AppDatabase : RoomDatabase() {
                         db.execSQL(INSERT_TOP)
                     }
                 })
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
                 .build()
 
         private val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -70,6 +70,13 @@ abstract class AppDatabase : RoomDatabase() {
                 db.execSQL("UPDATE playlists SET id = (SELECT MAX(id) + 1 FROM playlists) WHERE id = $TOP_ID AND type != ${PlaylistType.TOP}")
                 db.execSQL("UPDATE playlist_entries SET playlistId = (SELECT MAX(id) FROM playlists) WHERE playlistId = $TOP_ID")
                 db.execSQL(INSERT_TOP)
+            }
+        }
+
+        private val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE tracks ADD COLUMN addedAt INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE tracks ADD COLUMN tagsRead INTEGER NOT NULL DEFAULT 0")
             }
         }
     }

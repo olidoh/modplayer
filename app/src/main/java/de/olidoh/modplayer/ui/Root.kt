@@ -18,6 +18,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import de.olidoh.modplayer.container
+import kotlinx.coroutines.flow.StateFlow
 import de.olidoh.modplayer.ui.screens.*
 
 object Routes {
@@ -37,12 +38,19 @@ object Routes {
 private data class Tab(val route: String, val label: String, val icon: androidx.compose.ui.graphics.vector.ImageVector)
 
 @Composable
-fun ModplayerRoot(onSignIn: () -> Unit) {
+fun ModplayerRoot(onSignIn: () -> Unit, homeRequests: StateFlow<Int>) {
     val c = LocalContext.current.container
     val nav = rememberNavController()
     val backStack by nav.currentBackStackEntryAsState()
     val route = backStack?.destination?.route
     val playerState by c.player.state.collectAsStateWithLifecycle()
+    val homeRequest by homeRequests.collectAsStateWithLifecycle()
+    LaunchedEffect(homeRequest) {
+        if (homeRequest > 0) nav.navigate(Routes.HOME) {
+            popUpTo(nav.graph.id) { inclusive = true }
+            launchSingleTop = true
+        }
+    }
 
     val tabs = listOf(
         Tab(Routes.HOME, "Start", Icons.Filled.Home),

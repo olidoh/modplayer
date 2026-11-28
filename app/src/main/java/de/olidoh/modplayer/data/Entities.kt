@@ -29,6 +29,10 @@ data class Track(
     /** Pfad der heruntergeladenen Datei, falls offline verfügbar */
     val localPath: String?,
     val lastSeen: Long,
+    /** Zeitpunkt, an dem die Datei auf OneDrive angelegt wurde („Zuletzt hinzugefügt“) */
+    @ColumnInfo(defaultValue = "0") val addedAt: Long = 0,
+    /** true, sobald Titel/Interpret direkt aus den Tags der Datei gelesen wurden */
+    @ColumnInfo(defaultValue = "0") val tagsRead: Boolean = false,
 )
 
 object PlaylistType {

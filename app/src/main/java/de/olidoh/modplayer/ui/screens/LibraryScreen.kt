@@ -31,9 +31,18 @@ fun LibraryScreen(nav: NavController) {
     val c = LocalContext.current.container
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var query by rememberSaveable { mutableStateOf("") }
+    val sortValue by c.settings.librarySort.collectAsStateWithLifecycle()
+    val sort = TrackSort.of(sortValue)
 
     Column(Modifier.fillMaxSize()) {
-        ModTopBar(title = { Text("Bibliothek") })
+        ModTopBar(
+            title = { Text("Bibliothek") },
+            actions = {
+                if (tab == 0 || query.isNotBlank()) {
+                    SortButton(sort, "Interpret und Album") { c.settings.setLibrarySort(it.ordinal) }
+                }
+            },
+        )
         OutlinedTextField(
             value = query,
             onValueChange = { query = it },
@@ -47,7 +56,7 @@ fun LibraryScreen(nav: NavController) {
         )
         if (query.isNotBlank()) {
             val results by remember(query) { c.repo.search(query.trim()) }.collectAsStateWithLifecycle(emptyList())
-            TrackList(results)
+            TrackList(remember(results, sort) { results.sortTracks(sort) })
             return@Column
         }
         TabRow(selectedTabIndex = tab) {
@@ -58,7 +67,7 @@ fun LibraryScreen(nav: NavController) {
         when (tab) {
             0 -> {
                 val tracks by c.repo.tracks.collectAsStateWithLifecycle(emptyList())
-                TrackList(tracks, showShuffle = true)
+                TrackList(remember(tracks, sort) { tracks.sortTracks(sort) }, showShuffle = true)
             }
             1 -> {
                 val artists by c.repo.artists.collectAsStateWithLifecycle(emptyList())
@@ -145,12 +154,15 @@ fun TracksScreen(kind: String, value: String, onBack: () -> Unit) {
     val c = LocalContext.current.container
     val flow = remember(kind, value) { if (kind == "artist") c.repo.tracksByArtist(value) else c.repo.tracksByAlbum(value) }
     val tracks by flow.collectAsStateWithLifecycle(emptyList())
+    val sortValue by c.settings.librarySort.collectAsStateWithLifecycle()
+    val sort = TrackSort.of(sortValue)
     Column(Modifier.fillMaxSize()) {
         ModTopBar(
             title = { Text(value, maxLines = 1, overflow = TextOverflow.Ellipsis) },
             navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Zurück") } },
+            actions = { SortButton(sort, "Album und Titelnummer") { c.settings.setLibrarySort(it.ordinal) } },
         )
-        TrackList(tracks, showShuffle = true)
+        TrackList(remember(tracks, sort) { tracks.sortTracks(sort) }, showShuffle = true)
     }
 }
 

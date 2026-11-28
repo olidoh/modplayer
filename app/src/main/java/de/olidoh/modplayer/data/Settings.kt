@@ -25,6 +25,16 @@ class Settings(context: Context) {
     /** 0 = wie das Handy, 1 = hell, 2 = dunkel */
     val themeMode: StateFlow<Int> = _themeMode
 
+    private val _librarySort = MutableStateFlow(prefs.getInt("library_sort", 0))
+    /** Sortierung der Bibliothek, siehe [de.olidoh.modplayer.ui.TrackSort] */
+    val librarySort: StateFlow<Int> = _librarySort
+    fun setLibrarySort(v: Int) { prefs.edit().putInt("library_sort", v).apply(); _librarySort.value = v }
+
+    private val _playlistSort = MutableStateFlow(prefs.getInt("playlist_sort", 0))
+    /** Sortierung innerhalb von Playlists, siehe [de.olidoh.modplayer.ui.TrackSort] */
+    val playlistSort: StateFlow<Int> = _playlistSort
+    fun setPlaylistSort(v: Int) { prefs.edit().putInt("playlist_sort", v).apply(); _playlistSort.value = v }
+
     private val _volume = MutableStateFlow(prefs.getInt(KEY_VOLUME, 100))
     /** App-Lautstärke in Prozent (0–100), zusätzlich zur Lautstärke des Handys */
     val volume: StateFlow<Int> = _volume

@@ -24,6 +24,7 @@ data class DriveItem(
     val folder: FolderFacet? = null,
     val audio: AudioFacet? = null,
     val parentReference: ParentReference? = null,
+    val createdDateTime: String? = null,
     @SerialName("@microsoft.graph.downloadUrl") val downloadUrl: String? = null,
 )
 
@@ -75,7 +76,7 @@ class GraphClient(private val http: OkHttpClient, private val auth: AuthManager)
         val base = if (folderId == null) "$GRAPH/me/drive/root/children" else "$GRAPH/me/drive/items/$folderId/children"
         var url: String? = base.toHttpUrl().newBuilder()
             .addQueryParameter("\$top", "999")
-            .addQueryParameter("\$select", "id,name,size,file,folder,audio,parentReference")
+            .addQueryParameter("\$select", "id,name,size,file,folder,audio,parentReference,createdDateTime")
             .build().toString()
         val result = mutableListOf<DriveItem>()
         while (url != null) {

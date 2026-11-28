@@ -51,8 +51,20 @@ interface MusicDao {
     @Query("SELECT COUNT(*) FROM tracks WHERE parentId = ''")
     suspend fun countMissingParent(): Int
 
+    @Query("SELECT COUNT(*) FROM tracks WHERE addedAt = 0")
+    suspend fun countMissingAdded(): Int
+
     @Query("SELECT * FROM tracks")
     suspend fun allTracks(): List<Track>
+
+    @Query("SELECT * FROM tracks WHERE tagsRead = 0 AND (artist = :unknown OR durationMs = 0)")
+    suspend fun tracksNeedingTags(unknown: String): List<Track>
+
+    @Query("SELECT COUNT(*) FROM tracks WHERE tagsRead = 0 AND (artist = :unknown OR durationMs = 0)")
+    suspend fun countNeedingTags(unknown: String): Int
+
+    @Query("UPDATE tracks SET tagsRead = 1 WHERE id = :id")
+    suspend fun markTagsRead(id: String)
 
     @Query("SELECT * FROM tracks WHERE id IN (:ids)")
     suspend fun tracksByIds(ids: List<String>): List<Track>

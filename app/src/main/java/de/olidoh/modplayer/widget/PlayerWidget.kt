@@ -167,11 +167,15 @@ class PlayerWidget : AppWidgetProvider() {
             else views.setImageViewResource(R.id.widget_cover, R.drawable.ic_launcher_foreground)
 
             val open = PendingIntent.getActivity(
-                context, 0, Intent(context, MainActivity::class.java),
+                context, 0,
+                Intent(context, MainActivity::class.java)
+                    .putExtra(MainActivity.EXTRA_OPEN_HOME, true)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
             )
             views.setOnClickPendingIntent(R.id.widget_root, open)
             views.setOnClickPendingIntent(R.id.widget_cover, open)
+            views.setOnClickPendingIntent(R.id.widget_title, open)
             views.setOnClickPendingIntent(R.id.widget_play, mediaKey(context, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE))
             views.setOnClickPendingIntent(R.id.widget_next, ownAction(context, ACTION_NEXT, 2))
             views.setOnClickPendingIntent(R.id.widget_prev, ownAction(context, ACTION_PREVIOUS, 3))

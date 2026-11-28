@@ -118,7 +118,7 @@ fun SettingsScreen(nav: NavController, onSignIn: () -> Unit) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(enabled = signedIn, onClick = { nav.navigate(Routes.FOLDER) }) { Text("Ordner wählen") }
                 OutlinedButton(
-                    enabled = signedIn && folder != null && scan !is ScanState.Running,
+                    enabled = signedIn && folder != null && scan !is ScanState.Running && scan !is ScanState.ReadingTags,
                     onClick = { c.repo.startScan() },
                 ) { Text("Neu einlesen") }
             }
@@ -126,6 +126,13 @@ fun SettingsScreen(nav: NavController, onSignIn: () -> Unit) {
                 is ScanState.Running -> {
                     LinearProgressIndicator(Modifier.fillMaxWidth())
                     Text("Lese ein … ${s.tracks} Titel in ${s.folders} Ordnern", style = MaterialTheme.typography.bodySmall)
+                }
+                is ScanState.ReadingTags -> {
+                    LinearProgressIndicator(
+                        progress = { if (s.total == 0) 0f else s.done.toFloat() / s.total },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Text("Lese Interpreten und Titel aus den Dateien … ${s.done} von ${s.total}", style = MaterialTheme.typography.bodySmall)
                 }
                 is ScanState.Done -> Text(
                     (listOf("Fertig: ${s.tracks} Titel gefunden") + s.imports).joinToString("\n"),
@@ -183,7 +190,7 @@ fun SettingsScreen(nav: NavController, onSignIn: () -> Unit) {
                 onClick = { importLauncher.launch(arrayOf("*/*")) },
             ) { Text("M3U-Datei vom Handy wählen") }
             OutlinedButton(
-                enabled = signedIn && folder != null && scan !is ScanState.Running,
+                enabled = signedIn && folder != null && scan !is ScanState.Running && scan !is ScanState.ReadingTags,
                 onClick = { c.repo.reimportM3u() },
             ) { Text("M3U-Dateien aus OneDrive erneut importieren") }
             if (importing) LinearProgressIndicator(Modifier.fillMaxWidth())

@@ -7,6 +7,11 @@ import de.olidoh.modplayer.onedrive.GraphClient
 import de.olidoh.modplayer.radio.RadioBrowserStation
 import de.olidoh.modplayer.widget.PlayerWidget
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.joinAll
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -14,10 +19,14 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import java.io.File
+import java.time.Instant
+import java.util.concurrent.atomic.AtomicInteger
 
 sealed interface ScanState {
     data object Idle : ScanState
     data class Running(val folders: Int, val tracks: Int) : ScanState
+    /** Interpret/Titel werden aus den Dateien gelesen, weil OneDrive sie nicht liefert. */
+    data class ReadingTags(val done: Int, val total: Int) : ScanState
     data class Done(val tracks: Int, val imports: List<String> = emptyList()) : ScanState
     data class Failed(val message: String) : ScanState
 }
@@ -76,7 +85,7 @@ class LibraryRepository(
                     for (item in children) {
                         when {
                             item.folder != null -> queue.add(item.id to "$path/${item.name}")
-                            GraphClient.isAudio(item) -> batch += item.toTrack(id, path, scanTime, existing[item.id]?.localPath)
+                            GraphClient.isAudio(item) -> batch += item.toTrack(id, path, scanTime, existing[item.id])
                             GraphClient.isPlaylistFile(item) -> playlistFiles += item
                         }
                     }
@@ -87,6 +96,7 @@ class LibraryRepository(
                 // Titel, die es auf OneDrive nicht mehr gibt, entfernen
                 dao.tracksNotSeen(scanTime).forEach { t -> t.localPath?.let { File(it).delete() } }
                 dao.deleteNotSeen(scanTime)
+                readMissingTags()
                 val imports = playlistFiles.mapNotNull { f -> runCatching { importOneDriveM3u(f) }.getOrNull() }
                     .map { r ->
                         "„${r.name}“: ${r.matched} von ${r.total} Titeln zugeordnet" +
@@ -101,14 +111,24 @@ class LibraryRepository(
         }
     }
 
-    private fun DriveItem.toTrack(folderId: String, path: String, scanTime: Long, localPath: String?): Track {
+    private fun DriveItem.toTrack(folderId: String, path: String, scanTime: Long, old: Track?): Track {
         val a = audio
         val baseName = name.substringBeforeLast('.')
+        val localPath = old?.localPath?.takeIf { File(it).exists() }
+        val added = createdDateTime?.let { runCatching { Instant.parse(it).toEpochMilli() }.getOrNull() }
+            ?: old?.addedAt?.takeIf { it > 0 } ?: scanTime
+        val graphArtist = a?.artist?.takeIf { it.isNotBlank() } ?: a?.albumArtist?.takeIf { it.isNotBlank() }
+        // OneDrive liefert keine Tags, aber wir haben sie früher schon aus der Datei gelesen: behalten
+        if (graphArtist == null && old != null && old.tagsRead) {
+            return old.copy(fileName = name, size = size, folderPath = path, parentId = folderId,
+                localPath = localPath, lastSeen = scanTime, addedAt = added)
+        }
+        val fromName = if (graphArtist == null) TagReader.fromFileName(name) else null
         return Track(
             id = id,
             fileName = name,
-            title = a?.title?.takeIf { it.isNotBlank() } ?: baseName,
-            artist = a?.artist?.takeIf { it.isNotBlank() } ?: a?.albumArtist?.takeIf { it.isNotBlank() } ?: UNKNOWN_ARTIST,
+            title = a?.title?.takeIf { it.isNotBlank() } ?: fromName?.second ?: baseName,
+            artist = graphArtist ?: fromName?.first ?: UNKNOWN_ARTIST,
             album = a?.album?.takeIf { it.isNotBlank() } ?: path.substringAfterLast('/'),
             albumArtist = a?.albumArtist.orEmpty(),
             genre = a?.genre.orEmpty(),
@@ -119,9 +139,68 @@ class LibraryRepository(
             size = size,
             folderPath = path,
             parentId = folderId,
-            localPath = localPath?.takeIf { File(it).exists() },
+            localPath = localPath,
             lastSeen = scanTime,
+            addedAt = added,
+            // Ohne Tags von OneDrive lesen wir die Datei selbst (readMissingTags)
+            tagsRead = graphArtist != null && (a?.duration ?: 0) > 0,
         )
+    }
+
+    /**
+     * Liest Tags direkt aus den Dateien, wenn OneDrive keine geliefert hat
+     * (bei vielen Konten ist die Audio-Info von OneDrive leer). Holt dabei auch eingebettete Cover.
+     */
+    suspend fun readMissingTags() = coroutineScope {
+        val todo = dao.tracksNeedingTags(UNKNOWN_ARTIST)
+        if (todo.isEmpty()) return@coroutineScope
+        val coverDir = File(context.filesDir, "covers").apply { mkdirs() }
+        val done = AtomicInteger(0)
+        val gate = Semaphore(4)
+        _scan.value = ScanState.ReadingTags(0, todo.size)
+        todo.map { t ->
+            launch(Dispatchers.IO) {
+                gate.withPermit {
+                    val source = t.localPath?.takeIf { File(it).exists() }
+                        ?: runCatching { graph.downloadUrl(t.id) }.getOrNull()
+                    val tags = source?.let { TagReader.read(it) }
+                    if (source != null) {
+                        val updated = if (tags == null) t.copy(tagsRead = true) else t.copy(
+                            title = tags.title ?: t.title,
+                            artist = tags.artist ?: tags.albumArtist ?: t.artist,
+                            album = tags.album ?: t.album,
+                            albumArtist = tags.albumArtist ?: t.albumArtist,
+                            genre = tags.genre ?: t.genre,
+                            trackNo = tags.trackNo.takeIf { it > 0 } ?: t.trackNo,
+                            discNo = tags.discNo.takeIf { it > 0 } ?: t.discNo,
+                            year = tags.year.takeIf { it > 0 } ?: t.year,
+                            durationMs = tags.durationMs.takeIf { it > 0 } ?: t.durationMs,
+                            tagsRead = true,
+                        )
+                        dao.upsertTracks(listOf(updated))
+                        tags?.picture?.let { pic ->
+                            val f = File(coverDir, "${t.id}.jpg")
+                            if (f.length() == 0L) runCatching { f.writeBytes(pic); File(coverDir, "${t.id}.none").delete() }
+                        }
+                    }
+                    _scan.value = ScanState.ReadingTags(done.incrementAndGet(), todo.size)
+                }
+            }
+        }.joinAll()
+    }
+
+    /** Für bestehende Bibliotheken nach dem Update: Tags nachlesen, ohne alles neu einzulesen. */
+    fun startTagScan() {
+        if (scanJob?.isActive == true) return
+        scanJob = scope.launch {
+            try {
+                if (dao.countNeedingTags(UNKNOWN_ARTIST) == 0) return@launch
+                readMissingTags()
+                _scan.value = ScanState.Done(dao.trackCountOnce())
+            } catch (e: Exception) {
+                _scan.value = ScanState.Failed(e.message ?: e.javaClass.simpleName)
+            }
+        }
     }
 
     // ---------- Mag ich ----------
