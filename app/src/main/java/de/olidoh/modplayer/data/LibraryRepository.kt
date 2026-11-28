@@ -18,7 +18,7 @@ import java.io.File
 sealed interface ScanState {
     data object Idle : ScanState
     data class Running(val folders: Int, val tracks: Int) : ScanState
-    data class Done(val tracks: Int, val importedPlaylists: Int = 0) : ScanState
+    data class Done(val tracks: Int, val imports: List<String> = emptyList()) : ScanState
     data class Failed(val message: String) : ScanState
 }
 
@@ -87,11 +87,9 @@ class LibraryRepository(
                 // Titel, die es auf OneDrive nicht mehr gibt, entfernen
                 dao.tracksNotSeen(scanTime).forEach { t -> t.localPath?.let { File(it).delete() } }
                 dao.deleteNotSeen(scanTime)
-                var imported = 0
-                for (f in playlistFiles) {
-                    if (runCatching { importOneDriveM3u(f) }.getOrDefault(false)) imported++
-                }
-                _scan.value = ScanState.Done(count, imported)
+                val imports = playlistFiles.mapNotNull { f -> runCatching { importOneDriveM3u(f) }.getOrNull() }
+                    .map { "„${it.name}“: ${it.matched} von ${it.total} Titeln zugeordnet" }
+                _scan.value = ScanState.Done(count, imports)
                 syncOffline()
                 requestSync()
             } catch (e: Exception) {
@@ -242,17 +240,17 @@ class LibraryRepository(
     data class ImportResult(val name: String, val matched: Int, val total: Int)
 
     /** Importiert eine M3U-Datei aus dem OneDrive-Musikordner, einmalig pro Datei und auf allen Geräten nur einmal. */
-    private suspend fun importOneDriveM3u(item: DriveItem): Boolean {
+    private suspend fun importOneDriveM3u(item: DriveItem): ImportResult? {
         val uid = "m3u-${item.id}"
-        if (uid in settings.importedM3u()) return false
+        if (uid in settings.importedM3u()) return null
         if (dao.playlistByUid(uid) != null || dao.allDeletions().any { it.uid == uid }) {
             settings.markM3uImported(uid)
-            return false
+            return null
         }
         val text = M3u.decode(graph.fileBytes(item.id))
         val result = importM3u(item.name.substringBeforeLast('.'), text, uid)
         settings.markM3uImported(uid)
-        return result.matched > 0
+        return result
     }
 
     /** Legt aus dem Inhalt einer M3U-Datei eine Playlist an und ordnet die Einträge den Titeln der Bibliothek zu. */
