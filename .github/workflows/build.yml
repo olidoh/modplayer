@@ -45,7 +45,10 @@ jobs:
         run: cp app/build/outputs/apk/release/app-release.apk "modplayer-${{ github.run_number }}.apk"
 
       - uses: actions/upload-artifact@v4
+        # Nur Zusatz; die APK steht ohnehin unter Releases.
+        continue-on-error: true
         with:
+          retention-days: 3
           name: modplayer-${{ github.run_number }}
           path: modplayer-${{ github.run_number }}.apk
 
