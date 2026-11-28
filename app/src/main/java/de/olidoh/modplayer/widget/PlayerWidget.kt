@@ -177,6 +177,11 @@ class PlayerWidget : AppWidgetProvider() {
 
             val bitmap = p.getString(KEY_COVER, null)?.let { path ->
                 runCatching { BitmapFactory.decodeFile(path, BitmapFactory.Options().apply { inSampleSize = 2 }) }.getOrNull()
+            }?.let { b ->
+                // Quadratisch zuschneiden (Mitte), damit das Cover im Widget nicht verzerrt oder hochkant wirkt
+                val side = minOf(b.width, b.height)
+                if (b.width == b.height) b
+                else android.graphics.Bitmap.createBitmap(b, (b.width - side) / 2, (b.height - side) / 2, side, side)
             }
             if (bitmap != null) views.setImageViewBitmap(R.id.widget_cover, bitmap)
             else views.setImageViewResource(R.id.widget_cover, R.drawable.ic_launcher_foreground)
