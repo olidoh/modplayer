@@ -9,7 +9,7 @@ Intune verteilt es von dort auf die Geräte.
 | Was | Wert |
 |---|---|
 | Paketname | `de.olidoh.modplayer` |
-| Signaturschlüssel | `modplayer.jks`, Alias `modplayer`, CN=modplayer, gültig bis 2054 (eigener Schlüssel, **nicht** der von easyTDD) |
+| Signaturschlüssel | `modplayer-release.jks` (Sicherung in `HiDrive\Sync\Schluessel\modplayer`), Alias `modplayer`, CN=modplayer, gültig bis 2054 (eigener Schlüssel, **nicht** der von easyTDD) |
 | Zertifikat SHA-256 | `71:26:E8:02:1F:8F:B0:62:37:EA:6E:9A:AC:9E:EA:40:5F:8B:5E:E0:4C:32:9F:15:3C:38:94:6F:B8:80:02:5C` |
 | Play App Signing | **nicht einschalten** – sonst passen Play-Version und Direkt-APK nicht mehr zusammen |
 
