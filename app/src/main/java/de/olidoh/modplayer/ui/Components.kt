@@ -197,7 +197,7 @@ fun TrackRow(
             }
         },
     )
-    if (addDialog) AddToPlaylistDialog(listOf(track.id), onDismiss = { addDialog = false })
+    if (addDialog) PlaylistMembershipDialog(track.id, track.title, onDismiss = { addDialog = false })
 }
 
 @Composable
@@ -250,6 +250,68 @@ fun AddToPlaylistDialog(trackIds: List<String>, onDismiss: () -> Unit) {
             }
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text("Schließen") } },
+    )
+}
+
+/** Zeigt alle Playlists mit Häkchen: Antippen fügt den Titel hinzu oder entfernt ihn wieder. */
+@Composable
+fun PlaylistMembershipDialog(trackId: String, title: String, onDismiss: () -> Unit) {
+    val c = LocalContext.current.container
+    val scope = rememberCoroutineScope()
+    val playlists by c.repo.playlists.collectAsStateWithLifecycle(emptyList())
+    val member by remember(trackId) { c.repo.playlistIdsFor(trackId) }.collectAsStateWithLifecycle(emptySet())
+    var newName by remember { mutableStateOf(false) }
+
+    if (newName) {
+        NameDialog("Neue Playlist", "", onDismiss = { newName = false }) { name ->
+            scope.launch {
+                val id = c.repo.createPlaylist(name)
+                c.repo.addToPlaylist(id, listOf(trackId))
+            }
+            newName = false
+        }
+        return
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Playlists", maxLines = 1) },
+        text = {
+            Column {
+                Text(title, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Spacer(Modifier.height(8.dp))
+                LazyColumn {
+                    items(playlists, key = { it.playlist.id }) { p ->
+                        val inList = p.playlist.id in member
+                        fun toggle() = scope.launch {
+                            if (p.playlist.isLiked) c.repo.setLiked(trackId, !inList)
+                            else if (inList) c.repo.removeFromPlaylist(p.playlist.id, trackId)
+                            else c.repo.addToPlaylist(p.playlist.id, listOf(trackId))
+                        }
+                        ListItem(
+                            modifier = Modifier.clickable { toggle() },
+                            leadingContent = {
+                                Icon(
+                                    if (p.playlist.isLiked) Icons.Filled.Favorite else Icons.AutoMirrored.Filled.QueueMusic,
+                                    null,
+                                )
+                            },
+                            headlineContent = { Text(p.playlist.name) },
+                            supportingContent = { Text(if (inList) "Enthalten, antippen zum Entfernen" else "${p.trackCount} Titel") },
+                            trailingContent = { Checkbox(checked = inList, onCheckedChange = { toggle() }) },
+                        )
+                    }
+                    item {
+                        ListItem(
+                            modifier = Modifier.clickable { newName = true },
+                            leadingContent = { Icon(Icons.Filled.Add, null) },
+                            headlineContent = { Text("Neue Playlist …") },
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Fertig") } },
     )
 }
 

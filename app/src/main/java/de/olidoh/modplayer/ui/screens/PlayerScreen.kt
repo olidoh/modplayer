@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -34,6 +35,7 @@ fun PlayerScreen(onClose: () -> Unit) {
 
     var position by remember { mutableLongStateOf(0L) }
     var dragging by remember { mutableStateOf<Float?>(null) }
+    var playlistDialog by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         while (true) {
             position = c.player.positionMs()
@@ -134,11 +136,21 @@ fun PlayerScreen(onClose: () -> Unit) {
         Spacer(Modifier.height(8.dp))
         state.trackId?.let { id ->
             val isLiked = id in liked
-            FilledTonalButton(onClick = { scope.launch { c.repo.setLiked(id, !isLiked) } }) {
-                Icon(if (isLiked) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder, null)
-                Spacer(Modifier.width(8.dp))
-                Text(if (isLiked) "Aus „Mag ich“ entfernen" else "Mag ich")
+            val inPlaylists by remember(id) { c.repo.playlistIdsFor(id) }.collectAsStateWithLifecycle(emptySet())
+            val userCount = inPlaylists.count { it != de.olidoh.modplayer.data.AppDatabase.LIKED_ID }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilledTonalButton(onClick = { scope.launch { c.repo.setLiked(id, !isLiked) } }) {
+                    Icon(if (isLiked) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder, null)
+                    Spacer(Modifier.width(8.dp))
+                    Text(if (isLiked) "Mag ich ✓" else "Mag ich")
+                }
+                FilledTonalButton(onClick = { playlistDialog = true }) {
+                    Icon(Icons.AutoMirrored.Filled.PlaylistAdd, null)
+                    Spacer(Modifier.width(8.dp))
+                    Text(if (userCount > 0) "In $userCount Playlist" + (if (userCount > 1) "s" else "") else "Playlist")
+                }
             }
+            if (playlistDialog) PlaylistMembershipDialog(id, state.title, onDismiss = { playlistDialog = false })
         }
         Spacer(Modifier.weight(1f))
     }

@@ -47,6 +47,7 @@ class LibraryRepository(
     fun tracksByArtist(a: String) = dao.tracksByArtist(a)
     fun tracksByAlbum(a: String) = dao.tracksByAlbum(a)
     fun playlist(id: Long) = dao.observePlaylist(id)
+    fun playlistIdsFor(trackId: String): Flow<Set<Long>> = dao.observePlaylistIdsFor(trackId).map { it.toSet() }
     fun playlistTracks(id: Long) = dao.observePlaylistTracks(id)
 
     // ---------- Bibliothek einlesen ----------

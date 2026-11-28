@@ -125,6 +125,9 @@ interface MusicDao {
     @Query("SELECT COALESCE(MIN(position), 0) FROM playlist_entries WHERE playlistId = :playlistId")
     suspend fun minPosition(playlistId: Long): Long
 
+    @Query("SELECT playlistId FROM playlist_entries WHERE trackId = :trackId")
+    fun observePlaylistIdsFor(trackId: String): Flow<List<Long>>
+
     @Query("SELECT trackId FROM playlist_entries WHERE playlistId = ${AppDatabase.LIKED_ID}")
     fun observeLikedIds(): Flow<List<String>>
 
