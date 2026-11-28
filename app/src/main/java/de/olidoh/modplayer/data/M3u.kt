@@ -12,6 +12,16 @@ object M3u {
         return if ('�' in utf8) String(bytes, Charsets.ISO_8859_1) else utf8
     }
 
+    /** Vereinfachte Schreibweise für den Vergleich: ohne Klammern, „feat.“, Satzzeichen und Akzente. */
+    fun norm(s: String): String {
+        var x = s.lowercase()
+        x = x.replace(Regex("\\([^)]*\\)|\\[[^\\]]*\\]"), " ")
+        x = x.replace(Regex("\\b(feat|ft|featuring)\\b.*"), " ")
+        x = java.text.Normalizer.normalize(x, java.text.Normalizer.Form.NFD).replace(Regex("\\p{M}+"), "")
+        x = x.replace("&", " and ").replace(Regex("[^\\p{L}\\p{N}]+"), " ")
+        return x.trim().replace(Regex(" +"), " ")
+    }
+
     fun parse(text: String): List<Entry> {
         val result = mutableListOf<Entry>()
         var pendingTitle: String? = null

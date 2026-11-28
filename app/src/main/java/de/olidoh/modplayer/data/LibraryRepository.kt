@@ -259,21 +259,29 @@ class LibraryRepository(
         val entries = M3u.parse(text)
         val all = dao.allTracks()
         val byFile = all.groupBy { it.fileName.lowercase() }
-        val byArtistTitle = all.groupBy { "${it.artist} - ${it.title}".lowercase() }
-        val byTitle = all.groupBy { it.title.lowercase() }
+        val byKey = all.groupBy { M3u.norm(it.artist) + "|" + M3u.norm(it.title) }
+        val byTitle = all.groupBy { M3u.norm(it.title) }
 
         val ids = entries.mapNotNull { e ->
             val candidates = byFile[e.fileName.lowercase()].orEmpty()
-            when {
+            val match = when {
                 candidates.size == 1 -> candidates[0]
                 candidates.size > 1 -> candidates.firstOrNull { t ->
                     e.folderName.isNotBlank() && t.folderPath.endsWith(e.folderName, ignoreCase = true)
                 } ?: candidates[0]
-                e.extTitle != null -> byArtistTitle[e.extTitle.lowercase()]?.firstOrNull()
-                    ?: byTitle[e.extTitle.substringAfter(" - ").lowercase()]?.singleOrNull()
                 else -> null
-            }?.id
-        }.distinct()
+            }
+            match ?: e.extTitle?.let { ext ->
+                val artist = M3u.norm(ext.substringBefore(" - ", ""))
+                val title = M3u.norm(ext.substringAfter(" - "))
+                byKey["$artist|$title"]?.firstOrNull()
+                    ?: byTitle[title]?.let { list ->
+                        // gleicher Titel: Interpret muss passen (enthalten) oder der Titel ist eindeutig
+                        list.firstOrNull { artist.isNotBlank() && (M3u.norm(it.artist).contains(artist) || artist.contains(M3u.norm(it.artist))) }
+                            ?: list.singleOrNull()
+                    }
+            }
+        }.map { it.id }.distinct()
 
         var finalName = name.trim().ifBlank { "Import" }
         if (dao.playlistsByName(finalName).isNotEmpty()) finalName += " (Import)"
