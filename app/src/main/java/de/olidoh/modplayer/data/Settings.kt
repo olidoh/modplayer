@@ -54,6 +54,10 @@ class Settings(context: Context) {
 
     /** Bereits importierte M3U-Dateien von OneDrive (ID → Änderungszeit), damit nichts doppelt importiert wird. */
     fun importedM3u(): Set<String> = prefs.getStringSet(KEY_M3U, emptySet()).orEmpty()
+    fun clearImportedM3u() {
+        prefs.edit().remove(KEY_M3U).apply()
+    }
+
     fun markM3uImported(key: String) {
         prefs.edit().putStringSet(KEY_M3U, importedM3u() + key).apply()
     }

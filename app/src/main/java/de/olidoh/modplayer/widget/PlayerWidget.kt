@@ -11,7 +11,11 @@ import android.view.KeyEvent
 import android.widget.RemoteViews
 import androidx.annotation.OptIn
 import androidx.media3.common.util.UnstableApi
+import androidx.core.content.ContextCompat
 import androidx.media3.session.MediaButtonReceiver
+import androidx.media3.session.MediaController
+import androidx.media3.session.SessionToken
+import de.olidoh.modplayer.playback.PlaybackService
 import de.olidoh.modplayer.MainActivity
 import de.olidoh.modplayer.R
 import de.olidoh.modplayer.container
@@ -39,11 +43,30 @@ class PlayerWidget : AppWidgetProvider() {
             }
             return
         }
+        if (intent.action == ACTION_NEXT || intent.action == ACTION_PREVIOUS) {
+            // Weiter/Zurück direkt über die Media-Session (Media-Tasten-Empfänger nimmt ab Android 8 nur „Play“ an)
+            val pending = goAsync()
+            val token = SessionToken(context, ComponentName(context, PlaybackService::class.java))
+            val future = MediaController.Builder(context, token).buildAsync()
+            future.addListener({
+                try {
+                    val controller = future.get()
+                    if (intent.action == ACTION_NEXT) controller.seekToNextMediaItem() else controller.seekToPrevious()
+                    controller.release()
+                } catch (_: Exception) {
+                } finally {
+                    pending.finish()
+                }
+            }, ContextCompat.getMainExecutor(context))
+            return
+        }
         super.onReceive(context, intent)
     }
 
     companion object {
         const val ACTION_TOGGLE_LIKE = "de.olidoh.modplayer.widget.TOGGLE_LIKE"
+        const val ACTION_NEXT = "de.olidoh.modplayer.widget.NEXT"
+        const val ACTION_PREVIOUS = "de.olidoh.modplayer.widget.PREVIOUS"
         private const val KEY_TITLE = "title"
         private const val KEY_SUBTITLE = "subtitle"
         private const val KEY_PLAYING = "playing"
@@ -120,8 +143,8 @@ class PlayerWidget : AppWidgetProvider() {
             views.setOnClickPendingIntent(R.id.widget_root, open)
             views.setOnClickPendingIntent(R.id.widget_cover, open)
             views.setOnClickPendingIntent(R.id.widget_play, mediaKey(context, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE))
-            views.setOnClickPendingIntent(R.id.widget_next, mediaKey(context, KeyEvent.KEYCODE_MEDIA_NEXT))
-            views.setOnClickPendingIntent(R.id.widget_prev, mediaKey(context, KeyEvent.KEYCODE_MEDIA_PREVIOUS))
+            views.setOnClickPendingIntent(R.id.widget_next, ownAction(context, ACTION_NEXT, 2))
+            views.setOnClickPendingIntent(R.id.widget_prev, ownAction(context, ACTION_PREVIOUS, 3))
             views.setOnClickPendingIntent(
                 R.id.widget_like,
                 PendingIntent.getBroadcast(
@@ -132,6 +155,13 @@ class PlayerWidget : AppWidgetProvider() {
             )
             manager.updateAppWidget(component, views)
         }
+
+        private fun ownAction(context: Context, action: String, requestCode: Int): PendingIntent =
+            PendingIntent.getBroadcast(
+                context, requestCode,
+                Intent(context, PlayerWidget::class.java).setAction(action),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+            )
 
         @OptIn(UnstableApi::class)
         private fun mediaKey(context: Context, keyCode: Int): PendingIntent =

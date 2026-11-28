@@ -61,7 +61,8 @@ fun SettingsScreen(nav: NavController, onSignIn: () -> Unit) {
                         ?.use { if (it.moveToFirst()) it.getString(0) else null } ?: "Import"
                     val bytes = withContext(Dispatchers.IO) { ctx.contentResolver.openInputStream(uri)!!.use { it.readBytes() } }
                     val r = c.repo.importM3u(name.substringBeforeLast('.'), M3u.decode(bytes))
-                    lines += "„${r.name}“: ${r.matched} von ${r.total} Titeln gefunden"
+                    lines += "„${r.name}“: ${r.matched} von ${r.total} Titeln gefunden" +
+                        if (r.missing.isEmpty()) "" else "\nNicht gefunden:\n" + r.missing.joinToString("\n") { "• $it" }
                 } catch (e: Exception) {
                     lines += "Fehler: ${e.message}"
                 }
@@ -181,6 +182,10 @@ fun SettingsScreen(nav: NavController, onSignIn: () -> Unit) {
                 enabled = trackCount > 0 && !importing,
                 onClick = { importLauncher.launch(arrayOf("*/*")) },
             ) { Text("M3U-Datei vom Handy wählen") }
+            OutlinedButton(
+                enabled = signedIn && folder != null && scan !is ScanState.Running,
+                onClick = { c.repo.reimportM3u() },
+            ) { Text("M3U-Dateien aus OneDrive erneut importieren") }
             if (importing) LinearProgressIndicator(Modifier.fillMaxWidth())
             importMessage?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
         }

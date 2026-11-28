@@ -88,7 +88,10 @@ class LibraryRepository(
                 dao.tracksNotSeen(scanTime).forEach { t -> t.localPath?.let { File(it).delete() } }
                 dao.deleteNotSeen(scanTime)
                 val imports = playlistFiles.mapNotNull { f -> runCatching { importOneDriveM3u(f) }.getOrNull() }
-                    .map { "„${it.name}“: ${it.matched} von ${it.total} Titeln zugeordnet" }
+                    .map { r ->
+                        "„${r.name}“: ${r.matched} von ${r.total} Titeln zugeordnet" +
+                            if (r.missing.isEmpty()) "" else "\nNicht gefunden:\n" + r.missing.joinToString("\n") { "• $it" }
+                    }
                 _scan.value = ScanState.Done(count, imports)
                 syncOffline()
                 requestSync()
@@ -256,13 +259,13 @@ class LibraryRepository(
 
     // ---------- M3U-Import (z. B. Playlists aus CloudPlayer) ----------
 
-    data class ImportResult(val name: String, val matched: Int, val total: Int)
+    data class ImportResult(val name: String, val matched: Int, val total: Int, val missing: List<String> = emptyList())
 
-    /** Importiert eine M3U-Datei aus dem OneDrive-Musikordner, einmalig pro Datei und auf allen Geräten nur einmal. */
+    /** Importiert eine M3U-Datei aus dem OneDrive-Musikordner (einmal pro Datei; „erneut importieren“ setzt das zurück). */
     private suspend fun importOneDriveM3u(item: DriveItem): ImportResult? {
         val uid = "m3u-${item.id}"
         if (uid in settings.importedM3u()) return null
-        if (dao.playlistByUid(uid) != null || dao.allDeletions().any { it.uid == uid }) {
+        if (dao.allDeletions().any { it.uid == uid }) {
             settings.markM3uImported(uid)
             return null
         }
@@ -272,33 +275,57 @@ class LibraryRepository(
         return result
     }
 
-    /** Legt aus dem Inhalt einer M3U-Datei eine Playlist an und ordnet die Einträge den Titeln der Bibliothek zu. */
+    private data class Prepared(val track: Track, val artist: String, val title: String, val file: String, val path: String)
+
+    /** Sucht den passendsten Titel der Bibliothek für einen Playlist-Eintrag. */
+    private fun findTrack(e: M3u.Entry, lib: List<Prepared>, byFile: Map<String, List<Track>>): Track? {
+        val candidates = byFile[e.fileName.lowercase()].orEmpty()
+        if (candidates.size == 1) return candidates[0]
+        if (candidates.size > 1) {
+            return candidates.firstOrNull { t -> e.folderName.isNotBlank() && t.folderPath.endsWith(e.folderName, ignoreCase = true) }
+                ?: candidates[0]
+        }
+        val ext = e.extTitle ?: e.fileName.substringBeforeLast('.')
+        val hasArtist = " - " in ext
+        val artistFull = if (hasArtist) M3u.norm(ext.substringBefore(" - ")) else ""
+        val title = M3u.norm(if (hasArtist) ext.substringAfter(" - ") else ext)
+        if (title.isBlank()) return null
+        // Erster genannter Interpret („A & B“, „A, B“, „A feat. B“ → A)
+        val artist = M3u.norm(ext.substringBefore(" - ", "").split(Regex(",|&| x | X | feat\\.? | ft\\.? ", RegexOption.IGNORE_CASE)).first())
+
+        fun artistOk(p: Prepared): Boolean = artist.isBlank() ||
+            p.artist.contains(artist) || (p.artist.isNotBlank() && artistFull.contains(p.artist)) ||
+            p.file.contains(artist) || p.path.contains(artist)
+
+        var best: Track? = null
+        var bestScore = 0
+        for (p in lib) {
+            val score = when {
+                p.title == title && artistOk(p) -> 100
+                p.title == title -> 70
+                title.length >= 4 && (p.title.startsWith(title) || title.startsWith(p.title) && p.title.length >= 4) && artistOk(p) -> 60
+                title.length >= 4 && p.file.contains(title) && artistOk(p) -> 55
+                else -> 0
+            }
+            if (score > bestScore) { bestScore = score; best = p.track }
+        }
+        // Nur über den Titel (ohne passenden Interpreten) nur, wenn er eindeutig ist
+        if (bestScore == 70 && lib.count { it.title == title } > 1) return null
+        return best
+    }
+
+    /** Legt aus dem Inhalt einer M3U-Datei eine Playlist an (oder aktualisiert sie) und ordnet die Einträge der Bibliothek zu. */
     suspend fun importM3u(name: String, text: String, uid: String? = null): ImportResult {
         val entries = M3u.parse(text)
         val all = dao.allTracks()
         val byFile = all.groupBy { it.fileName.lowercase() }
-        val byKey = all.groupBy { M3u.norm(it.artist) + "|" + M3u.norm(it.title) }
-        val byTitle = all.groupBy { M3u.norm(it.title) }
+        val lib = all.map {
+            Prepared(it, M3u.norm(it.artist), M3u.norm(it.title), M3u.norm(it.fileName.substringBeforeLast('.')), M3u.norm(it.folderPath))
+        }
 
+        val missing = mutableListOf<String>()
         val ids = entries.mapNotNull { e ->
-            val candidates = byFile[e.fileName.lowercase()].orEmpty()
-            val match = when {
-                candidates.size == 1 -> candidates[0]
-                candidates.size > 1 -> candidates.firstOrNull { t ->
-                    e.folderName.isNotBlank() && t.folderPath.endsWith(e.folderName, ignoreCase = true)
-                } ?: candidates[0]
-                else -> null
-            }
-            match ?: e.extTitle?.let { ext ->
-                val artist = M3u.norm(ext.substringBefore(" - ", ""))
-                val title = M3u.norm(ext.substringAfter(" - "))
-                byKey["$artist|$title"]?.firstOrNull()
-                    ?: byTitle[title]?.let { list ->
-                        // gleicher Titel: Interpret muss passen (enthalten) oder der Titel ist eindeutig
-                        list.firstOrNull { artist.isNotBlank() && (M3u.norm(it.artist).contains(artist) || artist.contains(M3u.norm(it.artist))) }
-                            ?: list.singleOrNull()
-                    }
-            }
+            findTrack(e, lib, byFile) ?: run { missing += (e.extTitle ?: e.fileName); null }
         }.map { it.id }.distinct()
 
         // Eine Datei namens „mag ich“ füllt die automatische „Mag ich“-Playlist statt eine neue anzulegen.
@@ -306,17 +333,34 @@ class LibraryRepository(
             val existing = dao.trackIdsOfPlaylist(AppDatabase.LIKED_ID).toSet()
             // Reihenfolge der Datei beibehalten: erster Eintrag steht oben
             ids.filter { it !in existing }.asReversed().forEach { setLiked(it, true) }
-            return ImportResult("Mag ich", ids.size, entries.size)
+            return ImportResult("Mag ich", ids.size, entries.size, missing)
         }
 
-        var finalName = name.trim().ifBlank { "Import" }
-        if (dao.playlistsByName(finalName).isNotEmpty()) finalName += " (Import)"
-        val playlist = if (uid != null) Playlist(name = finalName, uid = uid) else Playlist(name = finalName)
-        val id = dao.insertPlaylist(playlist)
+        val existing = uid?.let { dao.playlistByUid(it) }
+        val id: Long
+        val finalName: String
+        if (existing != null) {
+            // Erneuter Import derselben Datei: Inhalt ersetzen
+            id = existing.id
+            finalName = existing.name
+            dao.clearEntries(id)
+            dao.touchPlaylist(id, now)
+        } else {
+            var n = name.trim().ifBlank { "Import" }
+            if (dao.playlistsByName(n).isNotEmpty()) n += " (Import)"
+            finalName = n
+            id = dao.insertPlaylist(if (uid != null) Playlist(name = n, uid = uid) else Playlist(name = n))
+        }
         dao.insertEntries(ids.mapIndexed { i, t -> PlaylistEntry(id, t, i + 1L) })
         syncOffline()
         changed()
-        return ImportResult(finalName, ids.size, entries.size)
+        return ImportResult(finalName, ids.size, entries.size, missing)
+    }
+
+    /** M3U-Dateien beim nächsten Einlesen erneut importieren. */
+    fun reimportM3u() {
+        settings.clearImportedM3u()
+        startScan()
     }
 
     companion object {
