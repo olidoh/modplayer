@@ -62,7 +62,11 @@ class ModplayerApp : Application(), ImageLoaderFactory {
 
 /** Einfache manuelle Abhängigkeitsverwaltung für die ganze App. */
 class AppContainer(val context: Context) {
-    val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    val scope = CoroutineScope(
+        SupervisorJob() + Dispatchers.IO +
+            // Ein Fehler in einer Hintergrundaufgabe (z. B. kaputtes Senderlogo) darf nie die App abstürzen lassen
+            kotlinx.coroutines.CoroutineExceptionHandler { _, e -> android.util.Log.e("modplayer", "Hintergrundfehler", e) }
+    )
     val settings = Settings(context)
     val db = AppDatabase.build(context)
     val dao = db.dao()

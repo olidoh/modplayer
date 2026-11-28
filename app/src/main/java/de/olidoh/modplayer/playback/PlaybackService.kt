@@ -223,7 +223,10 @@ class PlaybackService : MediaSessionService() {
                 if (resp.isSuccessful) resp.body?.bytes()?.let { f.writeBytes(it) }
             }
         }
-        f.takeIf { it.length() > 0 && android.graphics.BitmapFactory.decodeFile(it.absolutePath) != null }
+        // Nur die Maße prüfen (kein volles Dekodieren): ist es überhaupt ein lesbares Bild?
+        val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        runCatching { android.graphics.BitmapFactory.decodeFile(f.absolutePath, bounds) }
+        f.takeIf { it.length() > 0 && bounds.outWidth > 0 }
     }
 
     /** Merkt sich die Warteschlange (nur Titel), damit Wiedergabe nach Neustart fortgesetzt werden kann. */

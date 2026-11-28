@@ -143,6 +143,23 @@ class PlayerWidget : AppWidgetProvider() {
             }
         }
 
+        /**
+         * Lädt Cover oder Senderlogo klein (höchstens 400 px) und quadratisch (Mitte).
+         * Große Bilder würden das Speicherlimit für Widgets sprengen und den Dienst abstürzen lassen.
+         */
+        private fun loadSquare(path: String): android.graphics.Bitmap? {
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(path, bounds)
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+            var sample = 1
+            while (minOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= 400) sample *= 2
+            val b = BitmapFactory.decodeFile(path, BitmapFactory.Options().apply { inSampleSize = sample }) ?: return null
+            val side = minOf(b.width, b.height)
+            val square = if (b.width == b.height) b
+                else android.graphics.Bitmap.createBitmap(b, (b.width - side) / 2, (b.height - side) / 2, side, side)
+            return if (side <= 400) square else android.graphics.Bitmap.createScaledBitmap(square, 400, 400, true)
+        }
+
         fun render(context: Context) {
             val manager = AppWidgetManager.getInstance(context)
             val component = ComponentName(context, PlayerWidget::class.java)
@@ -183,18 +200,7 @@ class PlayerWidget : AppWidgetProvider() {
             listOf(R.id.widget_repeat, R.id.widget_prev, R.id.widget_next, R.id.widget_shuffle)
                 .forEach { views.setViewVisibility(it, trackControls) }
 
-            val bitmap = p.getString(KEY_COVER, null)?.let { path ->
-                runCatching {
-                    // Große Cover halbieren, kleine Senderlogos in voller Größe
-                    val big = File(path).length() > 150_000
-                    BitmapFactory.decodeFile(path, BitmapFactory.Options().apply { inSampleSize = if (big) 2 else 1 })
-                }.getOrNull()
-            }?.let { b ->
-                // Quadratisch zuschneiden (Mitte), damit das Cover im Widget nicht verzerrt oder hochkant wirkt
-                val side = minOf(b.width, b.height)
-                if (b.width == b.height) b
-                else android.graphics.Bitmap.createBitmap(b, (b.width - side) / 2, (b.height - side) / 2, side, side)
-            }
+            val bitmap = p.getString(KEY_COVER, null)?.let { path -> runCatching { loadSquare(path) }.getOrNull() }
             if (bitmap != null) views.setImageViewBitmap(R.id.widget_cover, bitmap)
             else views.setImageViewResource(R.id.widget_cover, R.drawable.ic_launcher_foreground)
 
@@ -214,7 +220,13 @@ class PlayerWidget : AppWidgetProvider() {
             views.setOnClickPendingIntent(R.id.widget_shuffle, ownAction(context, ACTION_SHUFFLE, 4))
             views.setOnClickPendingIntent(R.id.widget_repeat, ownAction(context, ACTION_REPEAT, 5))
             views.setOnClickPendingIntent(R.id.widget_like, ownAction(context, ACTION_TOGGLE_LIKE, 1))
-            manager.updateAppWidget(component, views)
+            try {
+                manager.updateAppWidget(component, views)
+            } catch (e: Exception) {
+                // Zur Sicherheit ohne Bild erneut versuchen (z. B. wenn ein Bild zu groß ist)
+                views.setImageViewResource(R.id.widget_cover, R.drawable.ic_launcher_foreground)
+                runCatching { manager.updateAppWidget(component, views) }
+            }
         }
 
         private fun ownAction(context: Context, action: String, requestCode: Int): PendingIntent =
