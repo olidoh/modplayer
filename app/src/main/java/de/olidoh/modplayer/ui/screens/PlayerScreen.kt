@@ -10,7 +10,11 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -43,8 +47,31 @@ fun PlayerScreen(onClose: () -> Unit) {
         }
     }
 
+    // Wischen: nach links = nächster Titel, nach rechts = vorheriger
+    var dragX by remember { mutableFloatStateOf(0f) }
+    val threshold = with(LocalDensity.current) { 90.dp.toPx() }
     Column(
-        Modifier.fillMaxSize().statusBarsPadding().padding(24.dp),
+        Modifier
+            .fillMaxSize()
+            .statusBarsPadding()
+            .pointerInput(state.isRadio) {
+                if (state.isRadio) return@pointerInput
+                detectHorizontalDragGestures(
+                    onDragEnd = {
+                        when {
+                            dragX <= -threshold -> c.player.next()
+                            dragX >= threshold -> c.player.previous()
+                        }
+                        dragX = 0f
+                    },
+                    onDragCancel = { dragX = 0f },
+                    onHorizontalDrag = { change, amount ->
+                        change.consume()
+                        dragX += amount
+                    },
+                )
+            }
+            .padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Row(Modifier.fillMaxWidth()) {
@@ -55,6 +82,10 @@ fun PlayerScreen(onClose: () -> Unit) {
             Modifier
                 .fillMaxWidth(0.8f)
                 .aspectRatio(1f)
+                .graphicsLayer {
+                    translationX = dragX * 0.6f
+                    alpha = 1f - (kotlin.math.abs(dragX) / (threshold * 4)).coerceAtMost(0.5f)
+                }
                 .clip(RoundedCornerShape(24.dp))
                 .background(tileColor(state.subtitle.ifBlank { state.title })),
             contentAlignment = Alignment.Center,

@@ -112,7 +112,7 @@ class PlaylistSync(
     }
 
     private suspend fun buildLocal(): SyncFile = SyncFile(
-        playlists = dao.allPlaylists().map {
+        playlists = dao.allPlaylists().filter { it.type != PlaylistType.TOP }.map {
             SyncPlaylist(it.uid, it.name, it.type, it.updatedAt, dao.trackIdsOfPlaylist(it.id))
         },
         stations = dao.allStations().map {
@@ -156,6 +156,7 @@ class PlaylistSync(
         val keepStations = merged.stations.map { it.uid }.toSet()
 
         for (p in merged.playlists) {
+            if (p.uid == AppDatabase.TOP_UID) continue
             val existing = if (p.uid == AppDatabase.LIKED_UID) dao.playlistById(AppDatabase.LIKED_ID) else dao.playlistByUid(p.uid)
             val id = when {
                 existing == null -> {

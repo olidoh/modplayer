@@ -89,7 +89,7 @@ interface MusicDao {
     suspend fun tracksToDownload(): List<Track>
 
     // --- Playlists ---
-    @Query("$PLAYLIST_INFO ORDER BY p.type DESC, p.name COLLATE NOCASE")
+    @Query("$PLAYLIST_INFO ORDER BY CASE p.type WHEN 1 THEN 0 WHEN 2 THEN 1 ELSE 2 END, p.name COLLATE NOCASE")
     fun observePlaylists(): Flow<List<PlaylistInfo>>
 
     @Query("$PLAYLIST_INFO WHERE p.id = :id")
@@ -188,6 +188,19 @@ interface MusicDao {
 
     @Query("SELECT * FROM playlists WHERE name = :name AND type = 0")
     suspend fun playlistsByName(name: String): List<Playlist>
+
+    // --- Wiedergabe-Statistik ---
+    @Insert
+    suspend fun insertPlay(p: Play)
+
+    @Query(
+        "SELECT trackId FROM plays WHERE playedAt >= :since GROUP BY trackId " +
+            "ORDER BY COUNT(*) DESC, MAX(playedAt) DESC LIMIT :limit"
+    )
+    suspend fun topTrackIds(since: Long, limit: Int): List<String>
+
+    @Query("DELETE FROM plays WHERE playedAt < :before")
+    suspend fun prunePlays(before: Long)
 
     // --- Radio ---
     @Query("SELECT * FROM radio_stations ORDER BY position, name COLLATE NOCASE")

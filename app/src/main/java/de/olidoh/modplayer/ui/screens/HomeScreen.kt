@@ -14,6 +14,7 @@ import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -69,9 +70,18 @@ fun HomeScreen(nav: NavController) {
             val downloaded = p.offline && info.trackCount > 0 && info.downloadedCount == info.trackCount
             Tile(
                 title = p.name,
-                subtitle = "${info.trackCount} Titel" + if (p.offline) " · offline ${info.downloadedCount}/${info.trackCount}" else "",
-                icon = if (p.isLiked) Icons.Filled.Favorite else Icons.AutoMirrored.Filled.QueueMusic,
-                color = if (p.isLiked) MaterialTheme.colorScheme.primary else tileColor(p.name),
+                subtitle = (if (p.isTop) "Top ${info.trackCount} · 30 Tage" else "${info.trackCount} Titel") +
+                    if (p.offline) " · offline ${info.downloadedCount}/${info.trackCount}" else "",
+                icon = when {
+                    p.isLiked -> Icons.Filled.Favorite
+                    p.isTop -> Icons.Filled.Whatshot
+                    else -> Icons.AutoMirrored.Filled.QueueMusic
+                },
+                color = when {
+                    p.isLiked -> BrandRed
+                    p.isTop -> Color(0xFFC75B12)
+                    else -> tileColor(p.name)
+                },
                 badge = when {
                     downloaded -> Icons.Filled.DownloadDone
                     p.offline -> Icons.Filled.Download

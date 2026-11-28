@@ -39,6 +39,7 @@ fun PlaylistScreen(id: Long, onBack: () -> Unit) {
 
     val playlist = info?.playlist
     val isLiked = id == AppDatabase.LIKED_ID
+    val isTop = id == AppDatabase.TOP_ID
 
     /** Entfernt einen Titel sofort und bietet „Rückgängig“ an. */
     fun remove(track: Track) {
@@ -61,7 +62,7 @@ fun PlaylistScreen(id: Long, onBack: () -> Unit) {
                 title = { Text(playlist?.name ?: "", maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Zurück") } },
                 actions = {
-                    if (playlist != null && !playlist.isLiked) {
+                    if (playlist != null && playlist.type == de.olidoh.modplayer.data.PlaylistType.USER) {
                         Box {
                             IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, "Mehr") }
                             DropdownMenu(menu, onDismissRequest = { menu = false }) {
@@ -115,7 +116,8 @@ fun PlaylistScreen(id: Long, onBack: () -> Unit) {
                     }
                     if (tracks.isNotEmpty()) {
                         Text(
-                            "Zum Entfernen nach links wischen" + if (isLiked) " oder das Herz antippen" else "",
+                            if (isTop) "Automatisch: deine meistgehörten Titel der letzten 30 Tage"
+                            else "Zum Entfernen nach links wischen" + if (isLiked) " oder das Herz antippen" else "",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(top = 8.dp),
@@ -126,7 +128,8 @@ fun PlaylistScreen(id: Long, onBack: () -> Unit) {
             if (tracks.isEmpty()) {
                 item {
                     EmptyHint(
-                        if (isLiked) "Tippe bei einem Titel auf das Herz, dann landet er hier."
+                        if (isTop) "Hier erscheinen automatisch die Titel, die du in den letzten 30 Tagen am häufigsten gehört hast."
+                        else if (isLiked) "Tippe bei einem Titel auf das Herz, dann landet er hier."
                         else "Noch leer. Füge Titel über das Menü ⋮ in der Bibliothek hinzu."
                     )
                 }
@@ -142,6 +145,7 @@ fun PlaylistScreen(id: Long, onBack: () -> Unit) {
                 SwipeToDismissBox(
                     state = dismiss,
                     enableDismissFromStartToEnd = false,
+                    enableDismissFromEndToStart = !isTop,
                     backgroundContent = {
                         Box(
                             Modifier.fillMaxSize().background(MaterialTheme.colorScheme.errorContainer).padding(horizontal = 24.dp),
@@ -162,11 +166,13 @@ fun PlaylistScreen(id: Long, onBack: () -> Unit) {
                                 else scope.launch { c.repo.setLiked(t.id, t.id !in liked) }
                             },
                             extraMenu = { close ->
-                                DropdownMenuItem(
-                                    text = { Text(if (isLiked) "Aus „Mag ich“ entfernen" else "Aus Playlist entfernen") },
-                                    leadingIcon = { Icon(Icons.Filled.RemoveCircleOutline, null) },
-                                    onClick = { close(); remove(t) },
-                                )
+                                if (!isTop) {
+                                    DropdownMenuItem(
+                                        text = { Text(if (isLiked) "Aus „Mag ich“ entfernen" else "Aus Playlist entfernen") },
+                                        leadingIcon = { Icon(Icons.Filled.RemoveCircleOutline, null) },
+                                        onClick = { close(); remove(t) },
+                                    )
+                                }
                             },
                         )
                     }

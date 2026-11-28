@@ -3,6 +3,8 @@ package de.olidoh.modplayer.playback
 import android.app.PendingIntent
 import android.content.Intent
 import android.net.Uri
+import android.os.Handler
+import android.os.Looper
 import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
@@ -75,6 +77,7 @@ class PlaybackService : MediaSessionService() {
 
         player.volume = volumeFor(c.settings.volume.value)
         attachListeners(player)
+        handler.postDelayed(playCounter, 5_000)
 
         session = MediaSession.Builder(this, player)
             .setSessionActivity(openApp)
@@ -112,6 +115,26 @@ class PlaybackService : MediaSessionService() {
 
     private val prefs by lazy { getSharedPreferences("queue", MODE_PRIVATE) }
 
+    // --- Zählen für „Mag ich Deluxe“: ein Titel zählt nach 30 Sekunden oder zur Hälfte ---
+    private val handler = Handler(Looper.getMainLooper())
+    private var countedMediaId: String? = null
+    private val playCounter = object : Runnable {
+        override fun run() {
+            val player = session?.player ?: return
+            val mediaId = player.currentMediaItem?.mediaId
+            if (player.isPlaying && mediaId != null && mediaId.startsWith(TRACK_PREFIX) && mediaId != countedMediaId) {
+                val duration = player.duration.takeIf { it > 0 } ?: Long.MAX_VALUE
+                if (player.currentPosition >= minOf(30_000L, duration / 2)) {
+                    countedMediaId = mediaId
+                    val id = mediaId.removePrefix(TRACK_PREFIX)
+                    val c = applicationContext.container
+                    c.scope.launch { runCatching { c.repo.recordPlay(id) } }
+                }
+            }
+            handler.postDelayed(this, 5_000)
+        }
+    }
+
     private fun attachListeners(player: Player) {
         val c = applicationContext.container
         player.addListener(object : Player.Listener {
@@ -125,6 +148,10 @@ class PlaybackService : MediaSessionService() {
                 }
                 if (events.containsAny(Player.EVENT_MEDIA_ITEM_TRANSITION, Player.EVENT_TIMELINE_CHANGED)) {
                     saveQueue(player)
+                }
+                // Wiederholung desselben Titels zählt erneut
+                if (events.contains(Player.EVENT_MEDIA_ITEM_TRANSITION) || events.contains(Player.EVENT_POSITION_DISCONTINUITY) && player.currentPosition < 5_000) {
+                    if (player.currentPosition < 5_000) countedMediaId = null
                 }
                 if (events.contains(Player.EVENT_IS_PLAYING_CHANGED) && !player.isPlaying) {
                     prefs.edit().putLong(KEY_POS, player.currentPosition).apply()
@@ -190,6 +217,7 @@ class PlaybackService : MediaSessionService() {
     }
 
     override fun onDestroy() {
+        handler.removeCallbacks(playCounter)
         session?.run {
             player.release()
             release()

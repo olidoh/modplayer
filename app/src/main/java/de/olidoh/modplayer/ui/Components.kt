@@ -281,7 +281,7 @@ fun PlaylistMembershipDialog(trackId: String, title: String, onDismiss: () -> Un
                 Text(title, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Spacer(Modifier.height(8.dp))
                 LazyColumn {
-                    items(playlists, key = { it.playlist.id }) { p ->
+                    items(playlists.filter { !it.playlist.isTop }, key = { it.playlist.id }) { p ->
                         val inList = p.playlist.id in member
                         fun toggle() = scope.launch {
                             if (p.playlist.isLiked) c.repo.setLiked(trackId, !inList)

@@ -34,6 +34,8 @@ data class Track(
 object PlaylistType {
     const val USER = 0
     const val LIKED = 1
+    /** Automatisch: meistgehörte Titel der letzten 30 Tage („Mag ich Deluxe“) */
+    const val TOP = 2
 }
 
 @Entity(tableName = "playlists")
@@ -48,7 +50,20 @@ data class Playlist(
     @ColumnInfo(defaultValue = "0") val updatedAt: Long = System.currentTimeMillis(),
 ) {
     val isLiked: Boolean get() = type == PlaylistType.LIKED
+    val isTop: Boolean get() = type == PlaylistType.TOP
 }
+
+/** Ein Abspielvorgang (zählt, sobald ein Titel mindestens 30 Sekunden bzw. zur Hälfte lief). */
+@Entity(
+    tableName = "plays",
+    indices = [Index("trackId"), Index("playedAt")],
+    foreignKeys = [ForeignKey(entity = Track::class, parentColumns = ["id"], childColumns = ["trackId"], onDelete = ForeignKey.CASCADE)],
+)
+data class Play(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val trackId: String,
+    val playedAt: Long,
+)
 
 @Entity(
     tableName = "playlist_entries",

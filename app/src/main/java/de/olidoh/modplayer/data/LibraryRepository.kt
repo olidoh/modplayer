@@ -139,6 +139,25 @@ class LibraryRepository(
 
     suspend fun toggleLike(trackId: String) = setLiked(trackId, !dao.isLiked(trackId))
 
+    // ---------- Mag ich Deluxe (meistgehört, 30 Tage) ----------
+
+    suspend fun recordPlay(trackId: String) {
+        dao.insertPlay(Play(trackId = trackId, playedAt = now))
+        refreshTop()
+    }
+
+    /** Baut „Mag ich Deluxe“ neu auf: die 50 meistgehörten Titel der letzten 30 Tage. */
+    suspend fun refreshTop() {
+        val since = now - 30L * 24 * 60 * 60 * 1000
+        dao.prunePlays(now - 90L * 24 * 60 * 60 * 1000)
+        val ids = dao.topTrackIds(since, 50)
+        if (dao.trackIdsOfPlaylist(AppDatabase.TOP_ID) == ids) return
+        dao.clearEntries(AppDatabase.TOP_ID)
+        dao.insertEntries(ids.mapIndexed { i, t -> PlaylistEntry(AppDatabase.TOP_ID, t, i + 1L) })
+        dao.touchPlaylist(AppDatabase.TOP_ID, now)
+        syncOffline()
+    }
+
     // ---------- Playlists ----------
 
     suspend fun createPlaylist(name: String): Long =
