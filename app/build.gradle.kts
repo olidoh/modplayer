@@ -30,21 +30,14 @@ android {
         buildConfigField("String", "MS_CLIENT_ID", "\"${prop("MS_CLIENT_ID") ?: ""}\"")
     }
 
+    val releaseStore = prop("SIGNING_STORE_FILE")?.let { file(it) }?.takeIf { it.exists() }
     signingConfigs {
-        create("release") {
-            val store = prop("SIGNING_STORE_FILE")
-            if (store != null && file(store).exists()) {
-                storeFile = file(store)
+        if (releaseStore != null) {
+            create("release") {
+                storeFile = releaseStore
                 storePassword = prop("SIGNING_STORE_PASSWORD")
                 keyAlias = prop("SIGNING_KEY_ALIAS")
                 keyPassword = prop("SIGNING_KEY_PASSWORD")
-            } else {
-                // Ohne eigenen Schlüssel wird mit dem Debug-Schlüssel signiert.
-                val debug = getByName("debug")
-                storeFile = debug.storeFile
-                storePassword = debug.storePassword
-                keyAlias = debug.keyAlias
-                keyPassword = debug.keyPassword
             }
         }
     }
@@ -52,7 +45,8 @@ android {
     buildTypes {
         release {
             isMinifyEnabled = false
-            signingConfig = signingConfigs.getByName("release")
+            // Ohne eigenen Schlüssel wird mit dem Debug-Schlüssel signiert.
+            signingConfig = signingConfigs.getByName(if (releaseStore != null) "release" else "debug")
         }
     }
 
