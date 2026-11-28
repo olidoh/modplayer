@@ -58,8 +58,8 @@ class PlayerWidget : AppWidgetProvider() {
                             ACTION_PREVIOUS -> c.seekToPrevious()
                             ACTION_SHUFFLE -> c.shuffleModeEnabled = !c.shuffleModeEnabled
                             ACTION_REPEAT -> c.repeatMode = when (c.repeatMode) {
-                                Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
-                                Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
+                                Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ONE
+                                Player.REPEAT_MODE_ONE -> Player.REPEAT_MODE_ALL
                                 else -> Player.REPEAT_MODE_OFF
                             }
                         }
@@ -173,9 +173,9 @@ class PlayerWidget : AppWidgetProvider() {
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
             )
-            views.setOnClickPendingIntent(R.id.widget_root, open)
+            // Nur Cover und Titelbereich öffnen die App, damit die Tasten ihre Klicks sicher selbst bekommen
             views.setOnClickPendingIntent(R.id.widget_cover, open)
-            views.setOnClickPendingIntent(R.id.widget_title, open)
+            views.setOnClickPendingIntent(R.id.widget_info, open)
             views.setOnClickPendingIntent(R.id.widget_play, mediaKey(context, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE))
             views.setOnClickPendingIntent(R.id.widget_next, ownAction(context, ACTION_NEXT, 2))
             views.setOnClickPendingIntent(R.id.widget_prev, ownAction(context, ACTION_PREVIOUS, 3))

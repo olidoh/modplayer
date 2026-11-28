@@ -95,6 +95,7 @@ fun PlaylistScreen(id: Long, onBack: () -> Unit) {
                         FilledTonalButton(onClick = { c.player.playTracks(tracks, shuffle = true) }, enabled = tracks.isNotEmpty()) {
                             Icon(Icons.Filled.Shuffle, null); Spacer(Modifier.width(6.dp)); Text("Zufall")
                         }
+                        RepeatButton(player.repeatMode) { c.player.cycleRepeat() }
                     }
                     Spacer(Modifier.height(8.dp))
                     info?.let { i ->
@@ -209,5 +210,20 @@ fun PlaylistScreen(id: Long, onBack: () -> Unit) {
             },
             dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Abbrechen") } },
         )
+    }
+}
+
+/** Wiederholen: 1× aktueller Titel, 2× ganze Liste, 3× aus. */
+@Composable
+private fun RepeatButton(mode: Int, onClick: () -> Unit) {
+    val (icon, label) = when (mode) {
+        androidx.media3.common.Player.REPEAT_MODE_ONE -> Icons.Filled.RepeatOne to "Titel wiederholen"
+        androidx.media3.common.Player.REPEAT_MODE_ALL -> Icons.Filled.Repeat to "Playlist wiederholen"
+        else -> Icons.Filled.Repeat to "Wiederholen aus"
+    }
+    if (mode == androidx.media3.common.Player.REPEAT_MODE_OFF) {
+        FilledTonalIconButton(onClick = onClick) { Icon(icon, label) }
+    } else {
+        FilledIconButton(onClick = onClick) { Icon(icon, label) }
     }
 }
