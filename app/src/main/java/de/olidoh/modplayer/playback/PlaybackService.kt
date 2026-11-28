@@ -57,7 +57,8 @@ class PlaybackService : MediaSessionService() {
         }
 
         val player = ExoPlayer.Builder(this)
-            .setMediaSourceFactory(DefaultMediaSourceFactory(resolving))
+            .setMediaSourceFactory(DefaultMediaSourceFactory(resolving).setLoadErrorHandlingPolicy(RadioErrorPolicy()))
+            .setLoadControl(RadioLoadControl())
             .setAudioAttributes(
                 AudioAttributes.Builder()
                     .setUsage(C.USAGE_MEDIA)
@@ -138,7 +139,18 @@ class PlaybackService : MediaSessionService() {
     private fun attachListeners(player: Player) {
         val c = applicationContext.container
         player.addListener(object : Player.Listener {
+            override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                radioActive = mediaItem?.mediaId?.startsWith(RADIO_PREFIX) == true
+                reconnectDelay = 2_000L
+            }
+
+            override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+                // Radio: nach einem Abbruch selbst neu verbinden, solange der Nutzer nicht auf Pause gedrückt hat
+                if (player.currentMediaItem?.mediaId?.startsWith(RADIO_PREFIX) == true) scheduleReconnect(player)
+            }
+
             override fun onEvents(player: Player, events: Player.Events) {
+                if (events.contains(Player.EVENT_IS_PLAYING_CHANGED) && player.isPlaying) reconnectDelay = 2_000L
                 if (events.containsAny(
                         Player.EVENT_MEDIA_ITEM_TRANSITION, Player.EVENT_IS_PLAYING_CHANGED,
                         Player.EVENT_MEDIA_METADATA_CHANGED, Player.EVENT_TIMELINE_CHANGED,
@@ -159,6 +171,21 @@ class PlaybackService : MediaSessionService() {
                 }
             }
         })
+    }
+
+    private var reconnectDelay = 2_000L
+
+    /** Neuer Verbindungsversuch mit wachsender Pause (2, 4, 8 … höchstens 30 Sekunden). */
+    private fun scheduleReconnect(player: Player) {
+        val delay = reconnectDelay
+        reconnectDelay = (reconnectDelay * 2).coerceAtMost(30_000L)
+        handler.postDelayed({
+            val item = player.currentMediaItem
+            if (player.playerError != null && item?.mediaId?.startsWith(RADIO_PREFIX) == true) {
+                player.prepare()
+                player.play()
+            }
+        }, delay)
     }
 
     private fun updateWidget(player: Player) {
