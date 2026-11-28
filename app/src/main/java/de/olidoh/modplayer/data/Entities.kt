@@ -1,0 +1,81 @@
+package de.olidoh.modplayer.data
+
+import androidx.room.Embedded
+import androidx.room.Entity
+import androidx.room.ForeignKey
+import androidx.room.Index
+import androidx.room.PrimaryKey
+
+@Entity(tableName = "tracks", indices = [Index("artist"), Index("album")])
+data class Track(
+    /** ID des OneDrive-Elements */
+    @PrimaryKey val id: String,
+    val fileName: String,
+    val title: String,
+    val artist: String,
+    val album: String,
+    val albumArtist: String,
+    val genre: String,
+    val trackNo: Int,
+    val discNo: Int,
+    val year: Int,
+    val durationMs: Long,
+    val size: Long,
+    val folderPath: String,
+    /** Pfad der heruntergeladenen Datei, falls offline verfügbar */
+    val localPath: String?,
+    val lastSeen: Long,
+)
+
+object PlaylistType {
+    const val USER = 0
+    const val LIKED = 1
+}
+
+@Entity(tableName = "playlists")
+data class Playlist(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
+    val type: Int = PlaylistType.USER,
+    val offline: Boolean = false,
+    val createdAt: Long = System.currentTimeMillis(),
+) {
+    val isLiked: Boolean get() = type == PlaylistType.LIKED
+}
+
+@Entity(
+    tableName = "playlist_entries",
+    primaryKeys = ["playlistId", "trackId"],
+    indices = [Index("trackId")],
+    foreignKeys = [
+        ForeignKey(entity = Playlist::class, parentColumns = ["id"], childColumns = ["playlistId"], onDelete = ForeignKey.CASCADE),
+        ForeignKey(entity = Track::class, parentColumns = ["id"], childColumns = ["trackId"], onDelete = ForeignKey.CASCADE),
+    ],
+)
+data class PlaylistEntry(
+    val playlistId: Long,
+    val trackId: String,
+    val position: Long,
+    val addedAt: Long = System.currentTimeMillis(),
+)
+
+data class PlaylistInfo(
+    @Embedded val playlist: Playlist,
+    val trackCount: Int,
+    val downloadedCount: Int,
+)
+
+@Entity(tableName = "radio_stations")
+data class RadioStation(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val uuid: String?,
+    val name: String,
+    val streamUrl: String,
+    val homepage: String = "",
+    val favicon: String = "",
+    val tags: String = "",
+    val country: String = "",
+    val position: Long = 0,
+)
+
+data class NameCount(val name: String, val sub: String?, val count: Int)

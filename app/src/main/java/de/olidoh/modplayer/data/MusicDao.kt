@@ -1,0 +1,138 @@
+package de.olidoh.modplayer.data
+
+import androidx.room.Dao
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.Query
+import androidx.room.Upsert
+import kotlinx.coroutines.flow.Flow
+
+private const val TRACK_ORDER = "artist COLLATE NOCASE, album COLLATE NOCASE, discNo, trackNo, title COLLATE NOCASE"
+private const val PLAYLIST_INFO = """
+    SELECT p.*,
+      (SELECT COUNT(*) FROM playlist_entries e WHERE e.playlistId = p.id) AS trackCount,
+      (SELECT COUNT(*) FROM playlist_entries e JOIN tracks t ON t.id = e.trackId
+         WHERE e.playlistId = p.id AND t.localPath IS NOT NULL) AS downloadedCount
+    FROM playlists p
+"""
+
+@Dao
+interface MusicDao {
+    // --- Titel ---
+    @Query("SELECT * FROM tracks ORDER BY $TRACK_ORDER")
+    fun observeTracks(): Flow<List<Track>>
+
+    @Query(
+        "SELECT * FROM tracks WHERE title LIKE '%' || :q || '%' OR artist LIKE '%' || :q || '%' " +
+            "OR album LIKE '%' || :q || '%' ORDER BY $TRACK_ORDER"
+    )
+    fun searchTracks(q: String): Flow<List<Track>>
+
+    @Query("SELECT artist AS name, NULL AS sub, COUNT(*) AS count FROM tracks GROUP BY artist ORDER BY artist COLLATE NOCASE")
+    fun observeArtists(): Flow<List<NameCount>>
+
+    @Query(
+        "SELECT album AS name, MIN(CASE WHEN albumArtist != '' THEN albumArtist ELSE artist END) AS sub, " +
+            "COUNT(*) AS count FROM tracks GROUP BY album ORDER BY album COLLATE NOCASE"
+    )
+    fun observeAlbums(): Flow<List<NameCount>>
+
+    @Query("SELECT * FROM tracks WHERE artist = :artist ORDER BY album COLLATE NOCASE, discNo, trackNo")
+    fun tracksByArtist(artist: String): Flow<List<Track>>
+
+    @Query("SELECT * FROM tracks WHERE album = :album ORDER BY discNo, trackNo, title COLLATE NOCASE")
+    fun tracksByAlbum(album: String): Flow<List<Track>>
+
+    @Query("SELECT COUNT(*) FROM tracks")
+    fun observeTrackCount(): Flow<Int>
+
+    @Query("SELECT * FROM tracks")
+    suspend fun allTracks(): List<Track>
+
+    @Upsert
+    suspend fun upsertTracks(tracks: List<Track>)
+
+    @Query("SELECT * FROM tracks WHERE lastSeen < :scan")
+    suspend fun tracksNotSeen(scan: Long): List<Track>
+
+    @Query("DELETE FROM tracks WHERE lastSeen < :scan")
+    suspend fun deleteNotSeen(scan: Long)
+
+    /** Blockierend; nur vom Player-Lade-Thread aufrufen. */
+    @Query("SELECT localPath FROM tracks WHERE id = :id")
+    fun localPath(id: String): String?
+
+    @Query("UPDATE tracks SET localPath = :path WHERE id = :id")
+    suspend fun setLocalPath(id: String, path: String?)
+
+    @Query("SELECT * FROM tracks WHERE localPath IS NOT NULL")
+    suspend fun downloadedTracks(): List<Track>
+
+    @Query("SELECT DISTINCT e.trackId FROM playlist_entries e JOIN playlists p ON p.id = e.playlistId WHERE p.offline = 1")
+    suspend fun offlineTrackIds(): List<String>
+
+    @Query(
+        "SELECT DISTINCT t.* FROM tracks t JOIN playlist_entries e ON e.trackId = t.id " +
+            "JOIN playlists p ON p.id = e.playlistId WHERE p.offline = 1 AND t.localPath IS NULL"
+    )
+    suspend fun tracksToDownload(): List<Track>
+
+    // --- Playlists ---
+    @Query("$PLAYLIST_INFO ORDER BY p.type DESC, p.name COLLATE NOCASE")
+    fun observePlaylists(): Flow<List<PlaylistInfo>>
+
+    @Query("$PLAYLIST_INFO WHERE p.id = :id")
+    fun observePlaylist(id: Long): Flow<PlaylistInfo?>
+
+    @Query("SELECT t.* FROM tracks t JOIN playlist_entries e ON e.trackId = t.id WHERE e.playlistId = :id ORDER BY e.position")
+    fun observePlaylistTracks(id: Long): Flow<List<Track>>
+
+    @Insert
+    suspend fun insertPlaylist(p: Playlist): Long
+
+    @Query("UPDATE playlists SET name = :name WHERE id = :id")
+    suspend fun renamePlaylist(id: Long, name: String)
+
+    @Query("UPDATE playlists SET offline = :offline WHERE id = :id")
+    suspend fun setPlaylistOffline(id: Long, offline: Boolean)
+
+    @Query("DELETE FROM playlists WHERE id = :id AND type = 0")
+    suspend fun deletePlaylist(id: Long)
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertEntry(e: PlaylistEntry)
+
+    @Query("SELECT * FROM playlist_entries WHERE playlistId = :playlistId AND trackId = :trackId")
+    suspend fun entry(playlistId: Long, trackId: String): PlaylistEntry?
+
+    @Query("DELETE FROM playlist_entries WHERE playlistId = :playlistId AND trackId = :trackId")
+    suspend fun removeEntry(playlistId: Long, trackId: String)
+
+    @Query("SELECT COALESCE(MAX(position), 0) FROM playlist_entries WHERE playlistId = :playlistId")
+    suspend fun maxPosition(playlistId: Long): Long
+
+    @Query("SELECT COALESCE(MIN(position), 0) FROM playlist_entries WHERE playlistId = :playlistId")
+    suspend fun minPosition(playlistId: Long): Long
+
+    @Query("SELECT trackId FROM playlist_entries WHERE playlistId = ${AppDatabase.LIKED_ID}")
+    fun observeLikedIds(): Flow<List<String>>
+
+    @Query("SELECT EXISTS(SELECT 1 FROM playlist_entries WHERE playlistId = ${AppDatabase.LIKED_ID} AND trackId = :trackId)")
+    suspend fun isLiked(trackId: String): Boolean
+
+    // --- Radio ---
+    @Query("SELECT * FROM radio_stations ORDER BY position, name COLLATE NOCASE")
+    fun observeStations(): Flow<List<RadioStation>>
+
+    @Insert
+    suspend fun insertStation(s: RadioStation): Long
+
+    @Query("DELETE FROM radio_stations WHERE id = :id")
+    suspend fun deleteStation(id: Long)
+
+    @Query("UPDATE radio_stations SET name = :name WHERE id = :id")
+    suspend fun renameStation(id: Long, name: String)
+
+    @Query("SELECT COALESCE(MAX(position), 0) FROM radio_stations")
+    suspend fun maxStationPosition(): Long
+}

@@ -1,0 +1,139 @@
+package de.olidoh.modplayer.ui.screens
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.media3.common.Player
+import coil.compose.AsyncImage
+import de.olidoh.modplayer.container
+import de.olidoh.modplayer.ui.formatDuration
+import de.olidoh.modplayer.ui.tileColor
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+@Composable
+fun PlayerScreen(onClose: () -> Unit) {
+    val c = LocalContext.current.container
+    val scope = rememberCoroutineScope()
+    val state by c.player.state.collectAsStateWithLifecycle()
+    val liked by c.repo.likedIds.collectAsStateWithLifecycle(emptySet())
+
+    var position by remember { mutableLongStateOf(0L) }
+    var dragging by remember { mutableStateOf<Float?>(null) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            position = c.player.positionMs()
+            delay(500)
+        }
+    }
+
+    Column(
+        Modifier.fillMaxSize().padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Row(Modifier.fillMaxWidth()) {
+            IconButton(onClick = onClose) { Icon(Icons.Filled.KeyboardArrowDown, "Schließen") }
+        }
+        Spacer(Modifier.weight(0.5f))
+        Box(
+            Modifier
+                .fillMaxWidth(0.8f)
+                .aspectRatio(1f)
+                .clip(RoundedCornerShape(24.dp))
+                .background(tileColor(state.subtitle.ifBlank { state.title })),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                if (state.isRadio) Icons.Filled.Radio else Icons.Filled.MusicNote, null,
+                tint = Color.White, modifier = Modifier.size(120.dp),
+            )
+            state.artworkUri?.let {
+                AsyncImage(it, null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize(0.7f))
+            }
+        }
+        Spacer(Modifier.height(32.dp))
+        Text(
+            state.title, style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center,
+            maxLines = 2, overflow = TextOverflow.Ellipsis,
+        )
+        Text(
+            state.subtitle, style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center,
+            color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
+        )
+        state.error?.let {
+            Text("Fehler: $it", color = MaterialTheme.colorScheme.error, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 8.dp))
+        }
+        Spacer(Modifier.height(24.dp))
+
+        if (state.isRadio) {
+            AssistChip(onClick = {}, label = { Text(if (state.isBuffering) "Verbinde …" else "Live") },
+                leadingIcon = { Icon(Icons.Filled.Sensors, null) })
+        } else {
+            val duration = state.durationMs.coerceAtLeast(1)
+            Slider(
+                value = dragging ?: (position.toFloat() / duration).coerceIn(0f, 1f),
+                onValueChange = { dragging = it },
+                onValueChangeFinished = {
+                    dragging?.let { c.player.seekTo((it * duration).toLong()) }
+                    dragging = null
+                },
+            )
+            Row(Modifier.fillMaxWidth()) {
+                Text(formatDuration(position), style = MaterialTheme.typography.bodySmall)
+                Spacer(Modifier.weight(1f))
+                Text(formatDuration(state.durationMs), style = MaterialTheme.typography.bodySmall)
+            }
+        }
+        Spacer(Modifier.height(16.dp))
+
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (!state.isRadio) {
+                IconButton(onClick = { c.player.toggleShuffle() }) {
+                    Icon(Icons.Filled.Shuffle, "Zufall",
+                        tint = if (state.shuffle) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                IconButton(onClick = { c.player.previous() }) { Icon(Icons.Filled.SkipPrevious, "Zurück", Modifier.size(36.dp)) }
+            }
+            FilledIconButton(onClick = { c.player.playPause() }, modifier = Modifier.size(72.dp)) {
+                Icon(if (state.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow, "Wiedergabe", Modifier.size(40.dp))
+            }
+            if (!state.isRadio) {
+                IconButton(onClick = { c.player.next() }, enabled = state.hasNext) {
+                    Icon(Icons.Filled.SkipNext, "Weiter", Modifier.size(36.dp))
+                }
+                IconButton(onClick = { c.player.cycleRepeat() }) {
+                    Icon(
+                        if (state.repeatMode == Player.REPEAT_MODE_ONE) Icons.Filled.RepeatOne else Icons.Filled.Repeat, "Wiederholen",
+                        tint = if (state.repeatMode != Player.REPEAT_MODE_OFF) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            } else {
+                IconButton(onClick = { c.player.stop(); onClose() }) { Icon(Icons.Filled.Stop, "Stopp", Modifier.size(36.dp)) }
+            }
+        }
+        Spacer(Modifier.height(16.dp))
+        state.trackId?.let { id ->
+            val isLiked = id in liked
+            FilledTonalButton(onClick = { scope.launch { c.repo.setLiked(id, !isLiked) } }) {
+                Icon(if (isLiked) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder, null)
+                Spacer(Modifier.width(8.dp))
+                Text(if (isLiked) "Aus „Mag ich“ entfernen" else "Mag ich")
+            }
+        }
+        Spacer(Modifier.weight(1f))
+    }
+}

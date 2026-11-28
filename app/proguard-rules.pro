@@ -1,0 +1,1 @@
+# Minifizierung ist derzeit deaktiviert.

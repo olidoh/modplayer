@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Notenzeichen mit Welle -->
+    <path
+        android:fillColor="#FFFFB74D"
+        android:pathData="M62,30 L62,62 A9,9 0 1,1 56,53.5 L56,38 L44,41 L44,68 A9,9 0 1,1 38,59.5 L38,36 Z" />
+    <path
+        android:strokeColor="#FF80DEEA"
+        android:strokeWidth="3"
+        android:strokeLineCap="round"
+        android:pathData="M70,44 Q75,50 70,56 M75,39 Q84,50 75,61" />
+</vector>
