@@ -177,12 +177,26 @@ class PlaybackService : MediaSessionService() {
         c.scope.launch {
             val liked = trackId != null && c.dao.isLiked(trackId)
             val cover = trackId?.let { c.covers.get(Cover(it, parentId)) }
+                ?: (item?.mediaMetadata?.artworkUri ?: md.artworkUri)?.toString()?.takeIf { it.startsWith("http") }?.let { stationLogo(it) }
             PlayerWidget.update(
                 applicationContext,
                 PlayerWidget.State(title, subtitle, playing, trackId, liked, cover, shuffle, repeat,
                     radio = mediaId?.startsWith(RADIO_PREFIX) == true),
             )
         }
+    }
+
+    /** Senderlogo (Favicon) einmal laden und auf dem Gerät zwischenspeichern, für das Widget. */
+    private suspend fun stationLogo(url: String): File? = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        val dir = File(filesDir, "logos").apply { mkdirs() }
+        val f = File(dir, Integer.toHexString(url.hashCode()) + ".img")
+        if (f.length() > 0) return@withContext f
+        runCatching {
+            applicationContext.container.http.newCall(okhttp3.Request.Builder().url(url).build()).execute().use { resp ->
+                if (resp.isSuccessful) resp.body?.bytes()?.let { f.writeBytes(it) }
+            }
+        }
+        f.takeIf { it.length() > 0 && android.graphics.BitmapFactory.decodeFile(it.absolutePath) != null }
     }
 
     /** Merkt sich die Warteschlange (nur Titel), damit Wiedergabe nach Neustart fortgesetzt werden kann. */

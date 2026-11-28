@@ -184,7 +184,11 @@ class PlayerWidget : AppWidgetProvider() {
                 .forEach { views.setViewVisibility(it, trackControls) }
 
             val bitmap = p.getString(KEY_COVER, null)?.let { path ->
-                runCatching { BitmapFactory.decodeFile(path, BitmapFactory.Options().apply { inSampleSize = 2 }) }.getOrNull()
+                runCatching {
+                    // Große Cover halbieren, kleine Senderlogos in voller Größe
+                    val big = File(path).length() > 150_000
+                    BitmapFactory.decodeFile(path, BitmapFactory.Options().apply { inSampleSize = if (big) 2 else 1 })
+                }.getOrNull()
             }?.let { b ->
                 // Quadratisch zuschneiden (Mitte), damit das Cover im Widget nicht verzerrt oder hochkant wirkt
                 val side = minOf(b.width, b.height)
