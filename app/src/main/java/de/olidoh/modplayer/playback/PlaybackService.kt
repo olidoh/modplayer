@@ -142,6 +142,7 @@ class PlaybackService : MediaSessionService() {
                 if (events.containsAny(
                         Player.EVENT_MEDIA_ITEM_TRANSITION, Player.EVENT_IS_PLAYING_CHANGED,
                         Player.EVENT_MEDIA_METADATA_CHANGED, Player.EVENT_TIMELINE_CHANGED,
+                        Player.EVENT_SHUFFLE_MODE_ENABLED_CHANGED, Player.EVENT_REPEAT_MODE_CHANGED,
                     )
                 ) {
                     updateWidget(player)
@@ -171,10 +172,15 @@ class PlaybackService : MediaSessionService() {
         val title = md.title?.toString().orEmpty().ifBlank { station ?: "modplayer" }
         val subtitle = if (trackId == null) station.orEmpty() else listOfNotNull(md.artist).joinToString()
         val playing = player.isPlaying || (player.playWhenReady && player.playbackState == Player.STATE_BUFFERING)
+        val shuffle = player.shuffleModeEnabled
+        val repeat = player.repeatMode
         c.scope.launch {
             val liked = trackId != null && c.dao.isLiked(trackId)
             val cover = trackId?.let { c.covers.get(Cover(it, parentId)) }
-            PlayerWidget.update(applicationContext, title, subtitle, playing, trackId, liked, cover)
+            PlayerWidget.update(
+                applicationContext,
+                PlayerWidget.State(title, subtitle, playing, trackId, liked, cover, shuffle, repeat),
+            )
         }
     }
 
