@@ -45,15 +45,26 @@ class PlayerWidget : AppWidgetProvider() {
                     }
                 }
             }
-            ACTION_NEXT, ACTION_PREVIOUS, ACTION_SHUFFLE, ACTION_REPEAT -> {
+            ACTION_PLAY_PAUSE, ACTION_NEXT, ACTION_PREVIOUS, ACTION_SHUFFLE, ACTION_REPEAT -> {
                 // Direkt über die Media-Session; der Media-Tasten-Empfänger nimmt ab Android 8 nur „Play“ an.
+                // Wichtig: der Kontext eines BroadcastReceivers darf sich nicht an Dienste binden,
+                // deshalb den Anwendungskontext verwenden.
+                val app = context.applicationContext
                 val pending = goAsync()
-                val token = SessionToken(context, ComponentName(context, PlaybackService::class.java))
-                val future = MediaController.Builder(context, token).buildAsync()
+                val token = SessionToken(app, ComponentName(app, PlaybackService::class.java))
+                val future = MediaController.Builder(app, token).buildAsync()
                 future.addListener({
                     try {
                         val c = future.get()
                         when (intent.action) {
+                            ACTION_PLAY_PAUSE -> when {
+                                c.isPlaying -> c.pause()
+                                c.mediaItemCount == 0 -> resumeViaMediaButton(app)
+                                else -> {
+                                    if (c.playbackState == Player.STATE_IDLE) c.prepare()
+                                    c.play()
+                                }
+                            }
                             ACTION_NEXT -> c.seekToNextMediaItem()
                             ACTION_PREVIOUS -> c.seekToPrevious()
                             ACTION_SHUFFLE -> c.shuffleModeEnabled = !c.shuffleModeEnabled
@@ -65,10 +76,11 @@ class PlayerWidget : AppWidgetProvider() {
                         }
                         c.release()
                     } catch (_: Exception) {
+                        if (intent.action == ACTION_PLAY_PAUSE) resumeViaMediaButton(app)
                     } finally {
                         pending.finish()
                     }
-                }, ContextCompat.getMainExecutor(context))
+                }, ContextCompat.getMainExecutor(app))
             }
             else -> super.onReceive(context, intent)
         }
@@ -87,6 +99,7 @@ class PlayerWidget : AppWidgetProvider() {
 
     companion object {
         const val ACTION_TOGGLE_LIKE = "de.olidoh.modplayer.widget.TOGGLE_LIKE"
+        const val ACTION_PLAY_PAUSE = "de.olidoh.modplayer.widget.PLAY_PAUSE"
         const val ACTION_NEXT = "de.olidoh.modplayer.widget.NEXT"
         const val ACTION_PREVIOUS = "de.olidoh.modplayer.widget.PREVIOUS"
         const val ACTION_SHUFFLE = "de.olidoh.modplayer.widget.SHUFFLE"
@@ -176,7 +189,7 @@ class PlayerWidget : AppWidgetProvider() {
             // Nur Cover und Titelbereich öffnen die App, damit die Tasten ihre Klicks sicher selbst bekommen
             views.setOnClickPendingIntent(R.id.widget_cover, open)
             views.setOnClickPendingIntent(R.id.widget_info, open)
-            views.setOnClickPendingIntent(R.id.widget_play, mediaKey(context, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE))
+            views.setOnClickPendingIntent(R.id.widget_play, ownAction(context, ACTION_PLAY_PAUSE, 6))
             views.setOnClickPendingIntent(R.id.widget_next, ownAction(context, ACTION_NEXT, 2))
             views.setOnClickPendingIntent(R.id.widget_prev, ownAction(context, ACTION_PREVIOUS, 3))
             views.setOnClickPendingIntent(R.id.widget_shuffle, ownAction(context, ACTION_SHUFFLE, 4))
@@ -192,14 +205,14 @@ class PlayerWidget : AppWidgetProvider() {
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
             )
 
+        /** Nichts in der Warteschlange: über die Media-Taste starten, dann setzt der Dienst die letzte Wiedergabe fort. */
         @OptIn(UnstableApi::class)
-        private fun mediaKey(context: Context, keyCode: Int): PendingIntent =
-            PendingIntent.getBroadcast(
-                context, 100 + keyCode,
+        private fun resumeViaMediaButton(context: Context) {
+            context.sendBroadcast(
                 Intent(Intent.ACTION_MEDIA_BUTTON)
                     .setComponent(ComponentName(context, MediaButtonReceiver::class.java))
-                    .putExtra(Intent.EXTRA_KEY_EVENT, KeyEvent(KeyEvent.ACTION_DOWN, keyCode)),
-                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+                    .putExtra(Intent.EXTRA_KEY_EVENT, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_PLAY))
             )
+        }
     }
 }
