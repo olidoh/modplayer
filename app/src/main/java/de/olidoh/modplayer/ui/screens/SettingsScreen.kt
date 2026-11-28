@@ -138,6 +138,7 @@ fun SettingsScreen(nav: NavController, onSignIn: () -> Unit) {
                     (listOf("Fertig: ${s.tracks} Titel gefunden") + s.imports).joinToString("\n"),
                     style = MaterialTheme.typography.bodySmall,
                 )
+                is ScanState.Waiting -> Text(s.message, style = MaterialTheme.typography.bodySmall)
                 is ScanState.Failed -> Text("Fehler: ${s.message}", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                 ScanState.Idle -> {}
             }

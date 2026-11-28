@@ -89,7 +89,8 @@ class AuthManager(context: Context, private val settings: Settings) {
                         signOut()
                         cont.resumeWithException(NotSignedInException())
                     }
-                    else -> cont.resumeWithException(ex ?: Exception("Kein Token"))
+                    // z. B. kein Netz beim Erneuern des Tokens: als Netzwerkfehler melden, damit wiederholt wird
+                    else -> cont.resumeWithException(java.io.IOException(ex?.message ?: "Kein Token", ex))
                 }
             }
         }

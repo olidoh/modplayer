@@ -12,13 +12,13 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import java.io.File
+import java.io.IOException
 import java.time.Instant
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -29,6 +29,8 @@ sealed interface ScanState {
     data class ReadingTags(val done: Int, val total: Int) : ScanState
     data class Done(val tracks: Int, val imports: List<String> = emptyList()) : ScanState
     data class Failed(val message: String) : ScanState
+    /** Verbindung weg: das Einlesen geht automatisch weiter, sobald wieder Netz da ist. */
+    data class Waiting(val message: String) : ScanState
 }
 
 class LibraryRepository(
@@ -63,52 +65,62 @@ class LibraryRepository(
 
     private val _scan = MutableStateFlow<ScanState>(ScanState.Idle)
     val scan: StateFlow<ScanState> = _scan
-    private var scanJob: Job? = null
 
-    fun startScan() {
-        if (scanJob?.isActive == true) return
-        val folder = settings.folder.value ?: return
-        scanJob = scope.launch {
-            try {
-                _scan.value = ScanState.Running(0, 0)
-                val scanTime = System.currentTimeMillis()
-                val existing = dao.allTracks().associateBy { it.id }
-                val queue = ArrayDeque<Pair<String, String>>().apply { add(folder.id to folder.name) }
-                val playlistFiles = mutableListOf<DriveItem>()
-                var folders = 0
-                var count = 0
-                while (queue.isNotEmpty()) {
-                    val (id, path) = queue.removeFirst()
-                    val children = graph.children(id)
-                    folders++
-                    val batch = mutableListOf<Track>()
-                    for (item in children) {
-                        when {
-                            item.folder != null -> queue.add(item.id to "$path/${item.name}")
-                            GraphClient.isAudio(item) -> batch += item.toTrack(id, path, scanTime, existing[item.id])
-                            GraphClient.isPlaylistFile(item) -> playlistFiles += item
-                        }
-                    }
-                    if (batch.isNotEmpty()) dao.upsertTracks(batch)
-                    count += batch.size
-                    _scan.value = ScanState.Running(folders, count)
-                }
-                // Titel, die es auf OneDrive nicht mehr gibt, entfernen
-                dao.tracksNotSeen(scanTime).forEach { t -> t.localPath?.let { File(it).delete() } }
-                dao.deleteNotSeen(scanTime)
-                readMissingTags()
-                val imports = playlistFiles.mapNotNull { f -> runCatching { importOneDriveM3u(f) }.getOrNull() }
-                    .map { r ->
-                        "„${r.name}“: ${r.matched} von ${r.total} Titeln zugeordnet" +
-                            if (r.missing.isEmpty()) "" else "\nNicht gefunden:\n" + r.missing.joinToString("\n") { "• $it" }
-                    }
-                _scan.value = ScanState.Done(count, imports)
-                syncOffline()
-                requestSync()
-            } catch (e: Exception) {
-                _scan.value = ScanState.Failed(e.message ?: e.javaClass.simpleName)
-            }
+    /** Startet das Einlesen als Hintergrundarbeit, die Netzaussetzer übersteht und danach weitermacht. */
+    fun startScan(restart: Boolean = true) {
+        if (settings.folder.value == null) return
+        ScanWorker.enqueue(context, full = true, restart = restart)
+    }
+
+    /** Für bestehende Bibliotheken nach dem Update: Tags nachlesen, ohne alles neu einzulesen. */
+    fun startTagScan() = ScanWorker.enqueue(context, full = false, restart = false)
+
+    internal fun setScanState(s: ScanState) { _scan.value = s }
+
+    /** Die eigentliche Arbeit; läuft im [ScanWorker]. Wirft IOException bei Verbindungsproblemen. */
+    suspend fun runScan(full: Boolean) {
+        if (!full) {
+            if (dao.countNeedingTags(UNKNOWN_ARTIST) == 0) return
+            readMissingTags()
+            _scan.value = ScanState.Done(dao.trackCountOnce())
+            return
         }
+        val folder = settings.folder.value ?: return
+        _scan.value = ScanState.Running(0, 0)
+        val scanTime = System.currentTimeMillis()
+        val existing = dao.allTracks().associateBy { it.id }
+        val queue = ArrayDeque<Pair<String, String>>().apply { add(folder.id to folder.name) }
+        val playlistFiles = mutableListOf<DriveItem>()
+        var folders = 0
+        var count = 0
+        while (queue.isNotEmpty()) {
+            val (id, path) = queue.removeFirst()
+            val children = graph.children(id)
+            folders++
+            val batch = mutableListOf<Track>()
+            for (item in children) {
+                when {
+                    item.folder != null -> queue.add(item.id to "$path/${item.name}")
+                    GraphClient.isAudio(item) -> batch += item.toTrack(id, path, scanTime, existing[item.id])
+                    GraphClient.isPlaylistFile(item) -> playlistFiles += item
+                }
+            }
+            if (batch.isNotEmpty()) dao.upsertTracks(batch)
+            count += batch.size
+            _scan.value = ScanState.Running(folders, count)
+        }
+        // Titel, die es auf OneDrive nicht mehr gibt, entfernen
+        dao.tracksNotSeen(scanTime).forEach { t -> t.localPath?.let { File(it).delete() } }
+        dao.deleteNotSeen(scanTime)
+        readMissingTags()
+        val imports = playlistFiles.mapNotNull { f -> runCatching { importOneDriveM3u(f) }.getOrNull() }
+            .map { r ->
+                "„${r.name}“: ${r.matched} von ${r.total} Titeln zugeordnet" +
+                    if (r.missing.isEmpty()) "" else "\nNicht gefunden:\n" + r.missing.joinToString("\n") { "• $it" }
+            }
+        _scan.value = ScanState.Done(count, imports)
+        syncOffline()
+        requestSync()
     }
 
     private fun DriveItem.toTrack(folderId: String, path: String, scanTime: Long, old: Track?): Track {
@@ -156,6 +168,7 @@ class LibraryRepository(
         if (todo.isEmpty()) return@coroutineScope
         val coverDir = File(context.filesDir, "covers").apply { mkdirs() }
         val done = AtomicInteger(0)
+        val failuresInRow = AtomicInteger(0)
         val gate = Semaphore(4)
         _scan.value = ScanState.ReadingTags(0, todo.size)
         todo.map { t ->
@@ -164,8 +177,13 @@ class LibraryRepository(
                     val source = t.localPath?.takeIf { File(it).exists() }
                         ?: runCatching { graph.downloadUrl(t.id) }.getOrNull()
                     val tags = source?.let { TagReader.read(it) }
-                    if (source != null) {
-                        val updated = if (tags == null) t.copy(tagsRead = true) else t.copy(
+                    if (tags == null) {
+                        // Vermutlich Verbindungsproblem: nicht als gelesen markieren, beim nächsten Lauf erneut.
+                        // Viele Fehler hintereinander: abbrechen, der Hintergrundjob setzt später fort.
+                        if (failuresInRow.incrementAndGet() >= 15) throw IOException("Verbindung zu OneDrive unterbrochen")
+                    } else {
+                        failuresInRow.set(0)
+                        val updated = t.copy(
                             title = tags.title ?: t.title,
                             artist = tags.artist ?: tags.albumArtist ?: t.artist,
                             album = tags.album ?: t.album,
@@ -178,7 +196,7 @@ class LibraryRepository(
                             tagsRead = true,
                         )
                         dao.upsertTracks(listOf(updated))
-                        tags?.picture?.let { pic ->
+                        tags.picture?.let { pic ->
                             val f = File(coverDir, "${t.id}.jpg")
                             if (f.length() == 0L) runCatching { f.writeBytes(pic); File(coverDir, "${t.id}.none").delete() }
                         }
@@ -187,20 +205,6 @@ class LibraryRepository(
                 }
             }
         }.joinAll()
-    }
-
-    /** Für bestehende Bibliotheken nach dem Update: Tags nachlesen, ohne alles neu einzulesen. */
-    fun startTagScan() {
-        if (scanJob?.isActive == true) return
-        scanJob = scope.launch {
-            try {
-                if (dao.countNeedingTags(UNKNOWN_ARTIST) == 0) return@launch
-                readMissingTags()
-                _scan.value = ScanState.Done(dao.trackCountOnce())
-            } catch (e: Exception) {
-                _scan.value = ScanState.Failed(e.message ?: e.javaClass.simpleName)
-            }
-        }
     }
 
     // ---------- Mag ich ----------

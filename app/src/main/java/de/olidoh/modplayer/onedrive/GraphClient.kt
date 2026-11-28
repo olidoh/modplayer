@@ -2,6 +2,7 @@ package de.olidoh.modplayer.onedrive
 
 import de.olidoh.modplayer.auth.AuthManager
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerialName
@@ -165,9 +166,9 @@ class GraphClient(private val http: OkHttpClient, private val auth: AuthManager)
         }
     }
 
-    private suspend fun get(url: String): String {
+    private suspend fun get(url: String): String = retrying {
         val token = auth.accessToken()
-        return withContext(Dispatchers.IO) {
+        withContext(Dispatchers.IO) {
             val req = Request.Builder().url(url).header("Authorization", "Bearer $token").build()
             http.newCall(req).execute().use { resp ->
                 val body = resp.body?.string().orEmpty()
@@ -175,6 +176,26 @@ class GraphClient(private val http: OkHttpClient, private val auth: AuthManager)
                 body
             }
         }
+    }
+
+    /**
+     * Wiederholt bei Netzaussetzern (Funkloch, WLAN-Wechsel, Drosselung durch OneDrive)
+     * mit wachsender Wartezeit: 1, 2, 4, 8, 16 Sekunden.
+     */
+    private suspend fun <T> retrying(block: suspend () -> T): T {
+        var wait = 1000L
+        repeat(5) {
+            try {
+                return block()
+            } catch (e: GraphException) {
+                if (e.code != 429 && e.code < 500) throw e
+            } catch (e: IOException) {
+                // Netzwerkfehler: kurz warten und erneut versuchen
+            }
+            delay(wait)
+            wait *= 2
+        }
+        return block()
     }
 
     companion object {

@@ -38,7 +38,7 @@ class ModplayerApp : Application(), ImageLoaderFactory {
         // Nach einem Update fehlende Ordner-IDs (für Cover) durch erneutes Einlesen nachtragen
         container.scope.launch {
             val signedIn = container.auth.signedIn.value
-            if ((container.dao.countMissingParent() > 0 || container.dao.countMissingAdded() > 0) && signedIn) container.repo.startScan()
+            if ((container.dao.countMissingParent() > 0 || container.dao.countMissingAdded() > 0) && signedIn) container.repo.startScan(restart = false)
             else {
                 container.sync.syncNow()
                 // Nach dem Update: Interpreten/Titel aus den Dateien nachlesen
