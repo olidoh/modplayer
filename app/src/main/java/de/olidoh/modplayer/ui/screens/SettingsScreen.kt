@@ -1,8 +1,20 @@
 package de.olidoh.modplayer.ui.screens
 
+import android.provider.OpenableColumns
+import android.text.format.DateFormat
 import android.text.format.Formatter
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
+import de.olidoh.modplayer.data.M3u
+import de.olidoh.modplayer.data.SyncState
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.util.Date
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -18,7 +30,7 @@ import de.olidoh.modplayer.BuildConfig
 import de.olidoh.modplayer.auth.AuthManager
 import de.olidoh.modplayer.container
 import de.olidoh.modplayer.data.ScanState
-import de.olidoh.modplayer.ui.Routes
+import de.olidoh.modplayer.ui.*
 
 @Composable
 fun SettingsScreen(nav: NavController, onSignIn: () -> Unit) {
@@ -32,12 +44,39 @@ fun SettingsScreen(nav: NavController, onSignIn: () -> Unit) {
     val trackCount by c.repo.trackCount.collectAsStateWithLifecycle(0)
     var clientIdInput by remember(clientId) { mutableStateOf(clientId) }
     val offlineSize = remember(scan, trackCount) { Formatter.formatShortFileSize(ctx, c.repo.offlineBytes()) }
+    val syncEnabled by c.settings.syncEnabled.collectAsStateWithLifecycle()
+    val syncState by c.sync.state.collectAsStateWithLifecycle()
+    val themeMode by c.settings.themeMode.collectAsStateWithLifecycle()
+    val scope = rememberCoroutineScope()
+    var importing by remember { mutableStateOf(false) }
+    var importMessage by remember { mutableStateOf<String?>(null) }
+    val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        if (uris.isEmpty()) return@rememberLauncherForActivityResult
+        importing = true
+        scope.launch {
+            val lines = mutableListOf<String>()
+            for (uri in uris) {
+                try {
+                    val name = ctx.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+                        ?.use { if (it.moveToFirst()) it.getString(0) else null } ?: "Import"
+                    val bytes = withContext(Dispatchers.IO) { ctx.contentResolver.openInputStream(uri)!!.use { it.readBytes() } }
+                    val r = c.repo.importM3u(name.substringBeforeLast('.'), M3u.decode(bytes))
+                    lines += "„${r.name}“: ${r.matched} von ${r.total} Titeln gefunden"
+                } catch (e: Exception) {
+                    lines += "Fehler: ${e.message}"
+                }
+            }
+            importMessage = lines.joinToString("\n")
+            importing = false
+        }
+    }
 
+    Column(Modifier.fillMaxSize()) {
+    ModTopBar(title = { Text("Einstellungen") })
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        Text("Einstellungen", style = MaterialTheme.typography.headlineMedium)
 
         SettingsCard("OneDrive-Konto", Icons.Filled.Cloud) {
             if (!signedIn) {
@@ -87,10 +126,84 @@ fun SettingsScreen(nav: NavController, onSignIn: () -> Unit) {
                     LinearProgressIndicator(Modifier.fillMaxWidth())
                     Text("Lese ein … ${s.tracks} Titel in ${s.folders} Ordnern", style = MaterialTheme.typography.bodySmall)
                 }
-                is ScanState.Done -> Text("Fertig: ${s.tracks} Titel gefunden", style = MaterialTheme.typography.bodySmall)
+                is ScanState.Done -> Text(
+                    "Fertig: ${s.tracks} Titel gefunden" + if (s.importedPlaylists > 0) ", ${s.importedPlaylists} Playlists importiert" else "",
+                    style = MaterialTheme.typography.bodySmall,
+                )
                 is ScanState.Failed -> Text("Fehler: ${s.message}", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                 ScanState.Idle -> {}
             }
+        }
+
+        SettingsCard("Playlists auf allen Geräten", Icons.Filled.Sync) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Playlists, „Mag ich“ und Sender über OneDrive abgleichen", Modifier.weight(1f))
+                Switch(checked = syncEnabled, onCheckedChange = {
+                    c.settings.setSyncEnabled(it)
+                    if (it) c.sync.requestSync(0)
+                })
+            }
+            when (val s = syncState) {
+                SyncState.Running -> Text("Gleiche ab …", style = MaterialTheme.typography.bodySmall)
+                is SyncState.Done -> Text(
+                    "Zuletzt abgeglichen: " + DateFormat.getTimeFormat(ctx).format(Date(s.time)) + ", " +
+                        DateFormat.getDateFormat(ctx).format(Date(s.time)),
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                is SyncState.Failed -> Text("Fehler: ${s.message}", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                SyncState.NeedsLogin -> {
+                    Text(
+                        "Für den Abgleich braucht modplayer eine zusätzliche Berechtigung. Bitte einmal ab- und wieder anmelden.",
+                        color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall,
+                    )
+                    Button(onClick = { c.auth.signOut(); onSignIn() }) { Text("Neu anmelden") }
+                }
+                SyncState.Idle -> {}
+            }
+            OutlinedButton(
+                enabled = signedIn && syncEnabled && syncState != SyncState.Running,
+                onClick = { scope.launch { c.sync.syncNow() } },
+            ) { Text("Jetzt abgleichen") }
+            Text(
+                "Gespeichert in OneDrive unter Apps/modplayer.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+
+        SettingsCard("Playlists importieren", Icons.Filled.FileOpen) {
+            Text(
+                "M3U-Dateien (z. B. aus CloudPlayer) werden den Titeln deiner Bibliothek zugeordnet. " +
+                    "M3U-Dateien im OneDrive-Musikordner werden beim Einlesen automatisch übernommen.",
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            Button(
+                enabled = trackCount > 0 && !importing,
+                onClick = { importLauncher.launch(arrayOf("*/*")) },
+            ) { Text("M3U-Datei vom Handy wählen") }
+            if (importing) LinearProgressIndicator(Modifier.fillMaxWidth())
+            importMessage?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+        }
+
+        SettingsCard("Darstellung", Icons.Filled.Palette) {
+            listOf(ThemeMode.SYSTEM to "Wie das Handy", ThemeMode.LIGHT to "Hell", ThemeMode.DARK to "Dunkel").forEach { (mode, label) ->
+                Row(
+                    Modifier.fillMaxWidth().clickable { c.settings.setThemeMode(mode) },
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    RadioButton(selected = themeMode == mode, onClick = { c.settings.setThemeMode(mode) })
+                    Text(label)
+                }
+            }
+        }
+
+        SettingsCard("Lautstärke", Icons.Filled.VolumeUp) {
+            Text(
+                "Zusätzlich zur Lautstärke des Handys, in feinen Schritten. Wird gespeichert, " +
+                    "damit die Box beim nächsten Start nicht zu laut ist.",
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            VolumeRow()
         }
 
         SettingsCard("Offline-Downloads", Icons.Filled.DownloadForOffline) {
@@ -111,11 +224,12 @@ fun SettingsScreen(nav: NavController, onSignIn: () -> Unit) {
 
         Text("modplayer ${BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
+    }
 }
 
 @Composable
 private fun SettingsCard(title: String, icon: androidx.compose.ui.graphics.vector.ImageVector, content: @Composable ColumnScope.() -> Unit) {
-    Card(Modifier.fillMaxWidth()) {
+    Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(icon, null)

@@ -18,7 +18,10 @@ class MainActivity : ComponentActivity() {
     private val signIn = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         lifecycleScope.launch {
             container.auth.handleSignInResult(result.data)
-                .onSuccess { Toast.makeText(this@MainActivity, "Mit OneDrive verbunden", Toast.LENGTH_SHORT).show() }
+                .onSuccess {
+                    Toast.makeText(this@MainActivity, "Mit OneDrive verbunden", Toast.LENGTH_SHORT).show()
+                    container.sync.requestSync(0)
+                }
                 .onFailure { Toast.makeText(this@MainActivity, "Anmeldung fehlgeschlagen: ${it.message}", Toast.LENGTH_LONG).show() }
         }
     }

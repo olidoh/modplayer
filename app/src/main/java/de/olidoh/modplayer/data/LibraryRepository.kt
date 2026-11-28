@@ -18,7 +18,7 @@ import java.io.File
 sealed interface ScanState {
     data object Idle : ScanState
     data class Running(val folders: Int, val tracks: Int) : ScanState
-    data class Done(val tracks: Int) : ScanState
+    data class Done(val tracks: Int, val importedPlaylists: Int = 0) : ScanState
     data class Failed(val message: String) : ScanState
 }
 
@@ -28,7 +28,13 @@ class LibraryRepository(
     private val graph: GraphClient,
     private val settings: Settings,
     private val scope: CoroutineScope,
+    private val requestSync: () -> Unit,
 ) {
+    private val now: Long get() = System.currentTimeMillis()
+
+    /** Nach jeder Änderung an Playlists oder Sendern: Abgleich über OneDrive anstoßen. */
+    private fun changed() = requestSync()
+
     val tracks: Flow<List<Track>> = dao.observeTracks()
     val trackCount: Flow<Int> = dao.observeTrackCount()
     val artists: Flow<List<NameCount>> = dao.observeArtists()
@@ -58,6 +64,7 @@ class LibraryRepository(
                 val scanTime = System.currentTimeMillis()
                 val existing = dao.allTracks().associateBy { it.id }
                 val queue = ArrayDeque<Pair<String, String>>().apply { add(folder.id to folder.name) }
+                val playlistFiles = mutableListOf<DriveItem>()
                 var folders = 0
                 var count = 0
                 while (queue.isNotEmpty()) {
@@ -69,6 +76,7 @@ class LibraryRepository(
                         when {
                             item.folder != null -> queue.add(item.id to "$path/${item.name}")
                             GraphClient.isAudio(item) -> batch += item.toTrack(id, path, scanTime, existing[item.id]?.localPath)
+                            GraphClient.isPlaylistFile(item) -> playlistFiles += item
                         }
                     }
                     if (batch.isNotEmpty()) dao.upsertTracks(batch)
@@ -78,8 +86,13 @@ class LibraryRepository(
                 // Titel, die es auf OneDrive nicht mehr gibt, entfernen
                 dao.tracksNotSeen(scanTime).forEach { t -> t.localPath?.let { File(it).delete() } }
                 dao.deleteNotSeen(scanTime)
-                _scan.value = ScanState.Done(count)
+                var imported = 0
+                for (f in playlistFiles) {
+                    if (runCatching { importOneDriveM3u(f) }.getOrDefault(false)) imported++
+                }
+                _scan.value = ScanState.Done(count, imported)
                 syncOffline()
+                requestSync()
             } catch (e: Exception) {
                 _scan.value = ScanState.Failed(e.message ?: e.javaClass.simpleName)
             }
@@ -119,21 +132,31 @@ class LibraryRepository(
         } else {
             dao.removeEntry(AppDatabase.LIKED_ID, trackId)
         }
+        dao.touchPlaylist(AppDatabase.LIKED_ID, now)
         PlayerWidget.onLikeChanged(context, trackId, liked)
         syncOffline()
+        changed()
     }
 
     suspend fun toggleLike(trackId: String) = setLiked(trackId, !dao.isLiked(trackId))
 
     // ---------- Playlists ----------
 
-    suspend fun createPlaylist(name: String): Long = dao.insertPlaylist(Playlist(name = name.trim()))
+    suspend fun createPlaylist(name: String): Long =
+        dao.insertPlaylist(Playlist(name = name.trim())).also { changed() }
 
-    suspend fun renamePlaylist(id: Long, name: String) = dao.renamePlaylist(id, name.trim())
+    suspend fun renamePlaylist(id: Long, name: String) {
+        dao.renamePlaylist(id, name.trim(), now)
+        changed()
+    }
 
     suspend fun deletePlaylist(id: Long) {
+        val p = dao.playlistById(id) ?: return
+        if (p.type != PlaylistType.USER) return
+        dao.upsertDeletions(listOf(Deletion(p.uid, now)))
         dao.deletePlaylist(id)
         syncOffline()
+        changed()
     }
 
     suspend fun addToPlaylist(playlistId: Long, trackIds: List<String>) {
@@ -143,7 +166,9 @@ class LibraryRepository(
         }
         var pos = dao.maxPosition(playlistId)
         trackIds.forEach { dao.insertEntry(PlaylistEntry(playlistId, it, ++pos)) }
+        dao.touchPlaylist(playlistId, now)
         syncOffline()
+        changed()
     }
 
     /** Entfernt einen Titel und gibt den alten Eintrag zurück (für „Rückgängig“). */
@@ -151,7 +176,9 @@ class LibraryRepository(
         val entry = dao.entry(playlistId, trackId)
         dao.removeEntry(playlistId, trackId)
         if (playlistId == AppDatabase.LIKED_ID) PlayerWidget.onLikeChanged(context, trackId, false)
+        dao.touchPlaylist(playlistId, now)
         syncOffline()
+        changed()
         return entry
     }
 
@@ -159,7 +186,9 @@ class LibraryRepository(
     suspend fun restoreEntry(entry: PlaylistEntry) {
         dao.insertEntry(entry)
         if (entry.playlistId == AppDatabase.LIKED_ID) PlayerWidget.onLikeChanged(context, entry.trackId, true)
+        dao.touchPlaylist(entry.playlistId, now)
         syncOffline()
+        changed()
     }
 
     suspend fun setOffline(playlistId: Long, offline: Boolean) {
@@ -187,14 +216,74 @@ class LibraryRepository(
                 position = dao.maxStationPosition() + 1,
             )
         )
+        changed()
     }
 
     suspend fun addCustomStation(name: String, url: String) {
         dao.insertStation(RadioStation(uuid = null, name = name.trim(), streamUrl = url.trim(), position = dao.maxStationPosition() + 1))
+        changed()
     }
 
-    suspend fun removeStation(id: Long) = dao.deleteStation(id)
-    suspend fun renameStation(id: Long, name: String) = dao.renameStation(id, name.trim())
+    suspend fun removeStation(id: Long) {
+        val s = dao.stationById(id) ?: return
+        dao.upsertDeletions(listOf(Deletion(s.uid, now)))
+        dao.deleteStation(id)
+        changed()
+    }
+
+    suspend fun renameStation(id: Long, name: String) {
+        dao.renameStation(id, name.trim(), now)
+        changed()
+    }
+
+    // ---------- M3U-Import (z. B. Playlists aus CloudPlayer) ----------
+
+    data class ImportResult(val name: String, val matched: Int, val total: Int)
+
+    /** Importiert eine M3U-Datei aus dem OneDrive-Musikordner, einmalig pro Datei und auf allen Geräten nur einmal. */
+    private suspend fun importOneDriveM3u(item: DriveItem): Boolean {
+        val uid = "m3u-${item.id}"
+        if (uid in settings.importedM3u()) return false
+        if (dao.playlistByUid(uid) != null || dao.allDeletions().any { it.uid == uid }) {
+            settings.markM3uImported(uid)
+            return false
+        }
+        val text = M3u.decode(graph.fileBytes(item.id))
+        val result = importM3u(item.name.substringBeforeLast('.'), text, uid)
+        settings.markM3uImported(uid)
+        return result.matched > 0
+    }
+
+    /** Legt aus dem Inhalt einer M3U-Datei eine Playlist an und ordnet die Einträge den Titeln der Bibliothek zu. */
+    suspend fun importM3u(name: String, text: String, uid: String? = null): ImportResult {
+        val entries = M3u.parse(text)
+        val all = dao.allTracks()
+        val byFile = all.groupBy { it.fileName.lowercase() }
+        val byArtistTitle = all.groupBy { "${it.artist} - ${it.title}".lowercase() }
+        val byTitle = all.groupBy { it.title.lowercase() }
+
+        val ids = entries.mapNotNull { e ->
+            val candidates = byFile[e.fileName.lowercase()].orEmpty()
+            when {
+                candidates.size == 1 -> candidates[0]
+                candidates.size > 1 -> candidates.firstOrNull { t ->
+                    e.folderName.isNotBlank() && t.folderPath.endsWith(e.folderName, ignoreCase = true)
+                } ?: candidates[0]
+                e.extTitle != null -> byArtistTitle[e.extTitle.lowercase()]?.firstOrNull()
+                    ?: byTitle[e.extTitle.substringAfter(" - ").lowercase()]?.singleOrNull()
+                else -> null
+            }?.id
+        }.distinct()
+
+        var finalName = name.trim().ifBlank { "Import" }
+        if (dao.playlistsByName(finalName).isNotEmpty()) finalName += " (Import)"
+        val playlist = if (uid != null) Playlist(name = finalName, uid = uid) else Playlist(name = finalName)
+        val id = dao.insertPlaylist(playlist)
+        dao.insertEntries(ids.mapIndexed { i, t -> PlaylistEntry(id, t, i + 1L) })
+        syncOffline()
+        changed()
+        return ImportResult(finalName, ids.size, entries.size)
+    }
 
     companion object {
         const val UNKNOWN_ARTIST = "Unbekannter Interpret"

@@ -24,6 +24,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import de.olidoh.modplayer.container
+import de.olidoh.modplayer.ui.*
 import de.olidoh.modplayer.data.RadioStation
 import de.olidoh.modplayer.radio.RadioBrowserStation
 import kotlinx.coroutines.launch
@@ -51,7 +52,7 @@ fun RadioSearchScreen(onBack: () -> Unit) {
     LaunchedEffect(Unit) { runSearch() }
 
     Column(Modifier.fillMaxSize()) {
-        TopAppBar(
+        ModTopBar(
             title = { Text("Sender hinzufügen") },
             navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Zurück") } },
             actions = { TextButton(onClick = { custom = true }) { Text("Eigene URL") } },

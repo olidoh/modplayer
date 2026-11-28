@@ -17,6 +17,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import de.olidoh.modplayer.container
+import de.olidoh.modplayer.ui.*
 import de.olidoh.modplayer.data.MusicFolder
 import de.olidoh.modplayer.onedrive.DriveItem
 import de.olidoh.modplayer.onedrive.GraphClient
@@ -45,7 +46,7 @@ fun FolderPickerScreen(onDone: () -> Unit) {
     BackHandler { back() }
 
     Column(Modifier.fillMaxSize()) {
-        TopAppBar(
+        ModTopBar(
             title = { Text(current.second, maxLines = 1, overflow = TextOverflow.Ellipsis) },
             navigationIcon = { IconButton(onClick = ::back) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Zurück") } },
         )

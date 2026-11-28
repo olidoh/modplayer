@@ -101,8 +101,8 @@ interface MusicDao {
     @Insert
     suspend fun insertPlaylist(p: Playlist): Long
 
-    @Query("UPDATE playlists SET name = :name WHERE id = :id")
-    suspend fun renamePlaylist(id: Long, name: String)
+    @Query("UPDATE playlists SET name = :name, updatedAt = :time WHERE id = :id")
+    suspend fun renamePlaylist(id: Long, name: String, time: Long)
 
     @Query("UPDATE playlists SET offline = :offline WHERE id = :id")
     suspend fun setPlaylistOffline(id: Long, offline: Boolean)
@@ -131,6 +131,61 @@ interface MusicDao {
     @Query("SELECT EXISTS(SELECT 1 FROM playlist_entries WHERE playlistId = ${AppDatabase.LIKED_ID} AND trackId = :trackId)")
     suspend fun isLiked(trackId: String): Boolean
 
+    // --- Abgleich ---
+    @Query("SELECT * FROM playlists")
+    suspend fun allPlaylists(): List<Playlist>
+
+    @Query("SELECT * FROM playlists WHERE uid = :uid")
+    suspend fun playlistByUid(uid: String): Playlist?
+
+    @Query("SELECT * FROM playlists WHERE id = :id")
+    suspend fun playlistById(id: Long): Playlist?
+
+    @Query("UPDATE playlists SET updatedAt = :time WHERE id = :id")
+    suspend fun touchPlaylist(id: Long, time: Long)
+
+    @Query("UPDATE playlists SET name = :name, updatedAt = :updatedAt WHERE id = :id")
+    suspend fun setPlaylistMeta(id: Long, name: String, updatedAt: Long)
+
+    @Query("SELECT trackId FROM playlist_entries WHERE playlistId = :id ORDER BY position")
+    suspend fun trackIdsOfPlaylist(id: Long): List<String>
+
+    @Query("DELETE FROM playlist_entries WHERE playlistId = :id")
+    suspend fun clearEntries(id: Long)
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertEntries(entries: List<PlaylistEntry>)
+
+    @Query("SELECT id FROM tracks WHERE id IN (:ids)")
+    suspend fun existingTrackIds(ids: List<String>): List<String>
+
+    @Query("SELECT COUNT(*) FROM tracks")
+    suspend fun trackCountOnce(): Int
+
+    @Query("SELECT * FROM radio_stations")
+    suspend fun allStations(): List<RadioStation>
+
+    @Query("SELECT * FROM radio_stations WHERE uid = :uid")
+    suspend fun stationByUid(uid: String): RadioStation?
+
+    @Query("SELECT * FROM radio_stations WHERE id = :id")
+    suspend fun stationById(id: Long): RadioStation?
+
+    @Upsert
+    suspend fun upsertStation(s: RadioStation)
+
+    @Query("SELECT * FROM deletions")
+    suspend fun allDeletions(): List<Deletion>
+
+    @Upsert
+    suspend fun upsertDeletions(d: List<Deletion>)
+
+    @Query("DELETE FROM deletions WHERE deletedAt < :before")
+    suspend fun pruneDeletions(before: Long)
+
+    @Query("SELECT * FROM playlists WHERE name = :name AND type = 0")
+    suspend fun playlistsByName(name: String): List<Playlist>
+
     // --- Radio ---
     @Query("SELECT * FROM radio_stations ORDER BY position, name COLLATE NOCASE")
     fun observeStations(): Flow<List<RadioStation>>
@@ -141,8 +196,8 @@ interface MusicDao {
     @Query("DELETE FROM radio_stations WHERE id = :id")
     suspend fun deleteStation(id: Long)
 
-    @Query("UPDATE radio_stations SET name = :name WHERE id = :id")
-    suspend fun renameStation(id: Long, name: String)
+    @Query("UPDATE radio_stations SET name = :name, updatedAt = :time WHERE id = :id")
+    suspend fun renameStation(id: Long, name: String, time: Long)
 
     @Query("SELECT COALESCE(MAX(position), 0) FROM radio_stations")
     suspend fun maxStationPosition(): Long

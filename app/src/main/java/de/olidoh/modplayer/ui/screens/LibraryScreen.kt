@@ -33,6 +33,7 @@ fun LibraryScreen(nav: NavController) {
     var query by rememberSaveable { mutableStateOf("") }
 
     Column(Modifier.fillMaxSize()) {
+        ModTopBar(title = { Text("Bibliothek") })
         OutlinedTextField(
             value = query,
             onValueChange = { query = it },
@@ -145,7 +146,7 @@ fun TracksScreen(kind: String, value: String, onBack: () -> Unit) {
     val flow = remember(kind, value) { if (kind == "artist") c.repo.tracksByArtist(value) else c.repo.tracksByAlbum(value) }
     val tracks by flow.collectAsStateWithLifecycle(emptyList())
     Column(Modifier.fillMaxSize()) {
-        TopAppBar(
+        ModTopBar(
             title = { Text(value, maxLines = 1, overflow = TextOverflow.Ellipsis) },
             navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Zurück") } },
         )

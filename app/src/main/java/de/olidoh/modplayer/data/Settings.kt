@@ -21,6 +21,43 @@ class Settings(context: Context) {
     private val _wifiOnly = MutableStateFlow(prefs.getBoolean(KEY_WIFI_ONLY, true))
     val wifiOnly: StateFlow<Boolean> = _wifiOnly
 
+    private val _themeMode = MutableStateFlow(prefs.getInt(KEY_THEME, 0))
+    /** 0 = wie das Handy, 1 = hell, 2 = dunkel */
+    val themeMode: StateFlow<Int> = _themeMode
+
+    private val _volume = MutableStateFlow(prefs.getInt(KEY_VOLUME, 100))
+    /** App-Lautstärke in Prozent (0–100), zusätzlich zur Lautstärke des Handys */
+    val volume: StateFlow<Int> = _volume
+
+    private val _syncEnabled = MutableStateFlow(prefs.getBoolean(KEY_SYNC, true))
+    val syncEnabled: StateFlow<Boolean> = _syncEnabled
+
+    fun setThemeMode(mode: Int) {
+        prefs.edit().putInt(KEY_THEME, mode).apply()
+        _themeMode.value = mode
+    }
+
+    fun setVolume(percent: Int) {
+        val v = percent.coerceIn(0, 100)
+        prefs.edit().putInt(KEY_VOLUME, v).apply()
+        _volume.value = v
+    }
+
+    fun setSyncEnabled(value: Boolean) {
+        prefs.edit().putBoolean(KEY_SYNC, value).apply()
+        _syncEnabled.value = value
+    }
+
+    var lastSync: Long
+        get() = prefs.getLong(KEY_LAST_SYNC, 0)
+        set(value) = prefs.edit().putLong(KEY_LAST_SYNC, value).apply()
+
+    /** Bereits importierte M3U-Dateien von OneDrive (ID → Änderungszeit), damit nichts doppelt importiert wird. */
+    fun importedM3u(): Set<String> = prefs.getStringSet(KEY_M3U, emptySet()).orEmpty()
+    fun markM3uImported(key: String) {
+        prefs.edit().putStringSet(KEY_M3U, importedM3u() + key).apply()
+    }
+
     fun setClientId(id: String) {
         prefs.edit().putString(KEY_CLIENT_ID, id.trim()).apply()
         _clientId.value = BuildConfig.MS_CLIENT_ID.ifBlank { id.trim() }
@@ -49,5 +86,10 @@ class Settings(context: Context) {
         const val KEY_FOLDER_ID = "folder_id"
         const val KEY_FOLDER_NAME = "folder_name"
         const val KEY_WIFI_ONLY = "wifi_only"
+        const val KEY_THEME = "theme_mode"
+        const val KEY_VOLUME = "volume"
+        const val KEY_SYNC = "sync_enabled"
+        const val KEY_LAST_SYNC = "last_sync"
+        const val KEY_M3U = "imported_m3u"
     }
 }

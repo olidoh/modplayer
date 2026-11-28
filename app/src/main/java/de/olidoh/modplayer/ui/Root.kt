@@ -51,6 +51,7 @@ fun ModplayerRoot(onSignIn: () -> Unit) {
     )
 
     Scaffold(
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         bottomBar = {
             if (route != Routes.PLAYER) {
                 Column {

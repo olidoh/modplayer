@@ -109,7 +109,7 @@ class AuthManager(context: Context, private val settings: Settings) {
 
     companion object {
         const val REDIRECT_URI = "de.olidoh.modplayer://auth"
-        const val SCOPES = "Files.Read offline_access User.Read"
+        const val SCOPES = "Files.Read Files.ReadWrite.AppFolder offline_access User.Read"
         private const val KEY_STATE = "state"
     }
 }

@@ -6,6 +6,7 @@ import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
+import java.util.UUID
 
 @Entity(tableName = "tracks", indices = [Index("artist"), Index("album")])
 data class Track(
@@ -42,6 +43,9 @@ data class Playlist(
     val type: Int = PlaylistType.USER,
     val offline: Boolean = false,
     val createdAt: Long = System.currentTimeMillis(),
+    /** Geräteübergreifende ID für den Abgleich über OneDrive */
+    @ColumnInfo(defaultValue = "''") val uid: String = UUID.randomUUID().toString(),
+    @ColumnInfo(defaultValue = "0") val updatedAt: Long = System.currentTimeMillis(),
 ) {
     val isLiked: Boolean get() = type == PlaylistType.LIKED
 }
@@ -79,6 +83,15 @@ data class RadioStation(
     val tags: String = "",
     val country: String = "",
     val position: Long = 0,
+    @ColumnInfo(defaultValue = "''") val uid: String = UUID.randomUUID().toString(),
+    @ColumnInfo(defaultValue = "0") val updatedAt: Long = System.currentTimeMillis(),
+)
+
+/** Gelöschte Playlist oder gelöschter Sender, damit das Löschen auf andere Geräte übertragen wird. */
+@Entity(tableName = "deletions")
+data class Deletion(
+    @PrimaryKey val uid: String,
+    val deletedAt: Long,
 )
 
 data class NameCount(

@@ -8,6 +8,8 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
@@ -129,6 +131,39 @@ class GraphClient(private val http: OkHttpClient, private val auth: AuthManager)
         tmp.renameTo(target)
     }
 
+    /** Liest eine Datei aus dem App-Ordner (OneDrive/Apps/modplayer). null, wenn es sie noch nicht gibt. */
+    suspend fun readAppFile(name: String): String? = try {
+        get("$GRAPH/me/drive/special/approot:/$name:/content")
+    } catch (e: GraphException) {
+        if (e.code == 404) null else throw e
+    }
+
+    /** Schreibt eine Datei in den App-Ordner. */
+    suspend fun writeAppFile(name: String, content: String) {
+        val token = auth.accessToken()
+        withContext(Dispatchers.IO) {
+            val req = Request.Builder()
+                .url("$GRAPH/me/drive/special/approot:/$name:/content")
+                .header("Authorization", "Bearer $token")
+                .put(content.toRequestBody("application/json; charset=utf-8".toMediaType()))
+                .build()
+            http.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) throw GraphException(resp.code, "Speichern fehlgeschlagen (${resp.code})")
+            }
+        }
+    }
+
+    /** Inhalt einer (kleinen) Datei, z. B. einer M3U-Playlist. */
+    suspend fun fileBytes(id: String): ByteArray {
+        val url = downloadUrl(id)
+        return withContext(Dispatchers.IO) {
+            http.newCall(Request.Builder().url(url).build()).execute().use { resp ->
+                if (!resp.isSuccessful) throw GraphException(resp.code, "Download fehlgeschlagen (${resp.code})")
+                resp.body!!.bytes()
+            }
+        }
+    }
+
     private suspend fun get(url: String): String {
         val token = auth.accessToken()
         return withContext(Dispatchers.IO) {
@@ -144,6 +179,10 @@ class GraphClient(private val http: OkHttpClient, private val auth: AuthManager)
     companion object {
         private const val GRAPH = "https://graph.microsoft.com/v1.0"
         val AUDIO_EXTENSIONS = setOf("mp3", "m4a", "aac", "flac", "ogg", "oga", "opus", "wav")
+        val PLAYLIST_EXTENSIONS = setOf("m3u", "m3u8")
+
+        fun isPlaylistFile(item: DriveItem): Boolean =
+            item.file != null && item.name.substringAfterLast('.', "").lowercase() in PLAYLIST_EXTENSIONS
 
         fun isAudio(item: DriveItem): Boolean {
             if (item.file == null) return false

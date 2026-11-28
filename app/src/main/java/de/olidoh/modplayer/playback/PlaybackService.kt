@@ -73,6 +73,7 @@ class PlaybackService : MediaSessionService() {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
 
+        player.volume = volumeFor(c.settings.volume.value)
         attachListeners(player)
 
         session = MediaSession.Builder(this, player)

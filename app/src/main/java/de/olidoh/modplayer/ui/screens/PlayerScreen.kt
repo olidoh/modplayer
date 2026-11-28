@@ -21,8 +21,7 @@ import androidx.media3.common.Player
 import coil.compose.AsyncImage
 import de.olidoh.modplayer.container
 import de.olidoh.modplayer.onedrive.Cover
-import de.olidoh.modplayer.ui.formatDuration
-import de.olidoh.modplayer.ui.tileColor
+import de.olidoh.modplayer.ui.*
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -43,7 +42,7 @@ fun PlayerScreen(onClose: () -> Unit) {
     }
 
     Column(
-        Modifier.fillMaxSize().padding(24.dp),
+        Modifier.fillMaxSize().statusBarsPadding().padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Row(Modifier.fillMaxWidth()) {
@@ -130,7 +129,9 @@ fun PlayerScreen(onClose: () -> Unit) {
                 IconButton(onClick = { c.player.stop(); onClose() }) { Icon(Icons.Filled.Stop, "Stopp", Modifier.size(36.dp)) }
             }
         }
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(8.dp))
+        VolumeRow()
+        Spacer(Modifier.height(8.dp))
         state.trackId?.let { id ->
             val isLiked = id in liked
             FilledTonalButton(onClick = { scope.launch { c.repo.setLiked(id, !isLiked) } }) {
@@ -140,5 +141,28 @@ fun PlayerScreen(onClose: () -> Unit) {
             }
         }
         Spacer(Modifier.weight(1f))
+    }
+}
+
+/** Fein abgestufte App-Lautstärke, zusätzlich zur Lautstärke des Handys. */
+@Composable
+fun VolumeRow(modifier: Modifier = Modifier) {
+    val c = LocalContext.current.container
+    val saved by c.settings.volume.collectAsStateWithLifecycle()
+    var value by remember(saved) { mutableFloatStateOf(saved.toFloat()) }
+    Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        IconButton(onClick = { value = (value - 5).coerceAtLeast(0f); c.player.setVolume(value.toInt()) }) {
+            Icon(Icons.Filled.VolumeDown, "Leiser")
+        }
+        Slider(
+            value = value,
+            onValueChange = { value = it; c.player.setVolume(it.toInt()) },
+            valueRange = 0f..100f,
+            modifier = Modifier.weight(1f),
+        )
+        IconButton(onClick = { value = (value + 5).coerceAtMost(100f); c.player.setVolume(value.toInt()) }) {
+            Icon(Icons.Filled.VolumeUp, "Lauter")
+        }
+        Text("${value.toInt()} %", style = MaterialTheme.typography.bodySmall, modifier = Modifier.width(44.dp))
     }
 }

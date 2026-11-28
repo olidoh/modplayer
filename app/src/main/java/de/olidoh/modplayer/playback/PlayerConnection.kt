@@ -95,6 +95,12 @@ class PlayerConnection(private val context: Context) {
 
     fun positionMs(): Long = controller?.currentPosition ?: 0
 
+    /** App-Lautstärke in Prozent; wird gespeichert und auch nach einem Neustart verwendet. */
+    fun setVolume(percent: Int) {
+        context.container.settings.setVolume(percent)
+        withController { it.volume = volumeFor(percent) }
+    }
+
     fun playTracks(tracks: List<Track>, startIndex: Int = 0, shuffle: Boolean = false) {
         if (tracks.isEmpty()) return
         val covers = context.container.covers
@@ -144,6 +150,12 @@ class PlayerConnection(private val context: Context) {
             else -> Player.REPEAT_MODE_OFF
         }
     }
+}
+
+/** Hörgerechte Kurve: kleine Werte sind sehr fein abgestuft (20 % entsprechen etwa −28 dB). */
+fun volumeFor(percent: Int): Float {
+    val x = percent.coerceIn(0, 100) / 100f
+    return x * x
 }
 
 fun Track.toMediaItem(coverFile: java.io.File? = null): MediaItem {

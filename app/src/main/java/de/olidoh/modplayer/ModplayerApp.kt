@@ -13,6 +13,7 @@ import kotlinx.coroutines.launch
 import de.olidoh.modplayer.auth.AuthManager
 import de.olidoh.modplayer.data.AppDatabase
 import de.olidoh.modplayer.data.LibraryRepository
+import de.olidoh.modplayer.data.PlaylistSync
 import de.olidoh.modplayer.data.Settings
 import de.olidoh.modplayer.onedrive.GraphClient
 import de.olidoh.modplayer.playback.PlayerConnection
@@ -37,6 +38,7 @@ class ModplayerApp : Application(), ImageLoaderFactory {
         // Nach einem Update fehlende Ordner-IDs (für Cover) durch erneutes Einlesen nachtragen
         container.scope.launch {
             if (container.dao.countMissingParent() > 0 && container.auth.signedIn.value) container.repo.startScan()
+            else container.sync.syncNow()
         }
     }
 
@@ -67,7 +69,8 @@ class AppContainer(val context: Context) {
     val graph = GraphClient(http, auth)
     val radio = RadioBrowserClient(http)
     val covers = CoverStore(context, graph)
-    val repo = LibraryRepository(context, dao, graph, settings, scope)
+    val repo: LibraryRepository = LibraryRepository(context, dao, graph, settings, scope) { sync.requestSync() }
+    val sync: PlaylistSync = PlaylistSync(db, dao, graph, auth, settings, scope) { repo.syncOffline() }
     val player: PlayerConnection by lazy { PlayerConnection(context) }
 }
 

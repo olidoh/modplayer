@@ -39,6 +39,8 @@ fun HomeScreen(nav: NavController) {
     var stationMenu by remember { mutableStateOf<RadioStation?>(null) }
     var renameStation by remember { mutableStateOf<RadioStation?>(null) }
 
+    Column(Modifier.fillMaxSize()) {
+    ModTopBar(title = { Text("modplayer") })
     LazyVerticalGrid(
         columns = GridCells.Adaptive(140.dp),
         contentPadding = PaddingValues(16.dp),
@@ -46,9 +48,6 @@ fun HomeScreen(nav: NavController) {
         verticalArrangement = Arrangement.spacedBy(12.dp),
         modifier = Modifier.fillMaxSize(),
     ) {
-        fullWidth {
-            Text("modplayer", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.padding(bottom = 4.dp))
-        }
         if (!signedIn || folder == null) {
             fullWidth {
                 Card {
@@ -125,6 +124,7 @@ fun HomeScreen(nav: NavController) {
             }
         }
         item(key = "add-station") { AddTile("Sender hinzufügen") { nav.navigate(Routes.RADIO_SEARCH) } }
+    }
     }
 
     if (newPlaylist) {
