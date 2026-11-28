@@ -26,8 +26,9 @@ android {
         versionCode = prop("VERSION_CODE")?.toIntOrNull() ?: 1
         versionName = "0.1.${prop("VERSION_CODE") ?: "0"}"
         manifestPlaceholders["appAuthRedirectScheme"] = "de.olidoh.modplayer"
-        // Microsoft-Entra-App-ID (Client-ID). Kann auch in der App unter Einstellungen eingetragen werden.
-        buildConfigField("String", "MS_CLIENT_ID", "\"${prop("MS_CLIENT_ID") ?: ""}\"")
+        // App-ID (Client-ID) der Microsoft-App-Registrierung von modplayer. Nicht geheim.
+        val clientId = prop("MS_CLIENT_ID")?.takeIf { it.isNotBlank() } ?: "7a67188a-192e-4a54-ae4a-a9630e49f20d"
+        buildConfigField("String", "MS_CLIENT_ID", "\"$clientId\"")
     }
 
     val releaseStore = prop("SIGNING_STORE_FILE")?.let { file(it) }?.takeIf { it.exists() }

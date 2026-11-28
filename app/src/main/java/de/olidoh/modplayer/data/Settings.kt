@@ -11,7 +11,7 @@ class Settings(context: Context) {
     private val prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
 
     private val _clientId = MutableStateFlow(
-        prefs.getString(KEY_CLIENT_ID, null)?.takeIf { it.isNotBlank() } ?: BuildConfig.MS_CLIENT_ID
+        BuildConfig.MS_CLIENT_ID.ifBlank { prefs.getString(KEY_CLIENT_ID, null).orEmpty() }
     )
     val clientId: StateFlow<String> = _clientId
 
@@ -23,7 +23,7 @@ class Settings(context: Context) {
 
     fun setClientId(id: String) {
         prefs.edit().putString(KEY_CLIENT_ID, id.trim()).apply()
-        _clientId.value = id.trim().ifBlank { BuildConfig.MS_CLIENT_ID }
+        _clientId.value = BuildConfig.MS_CLIENT_ID.ifBlank { id.trim() }
     }
 
     fun setFolder(folder: MusicFolder?) {

@@ -22,7 +22,7 @@ Damit die App auf OneDrive zugreifen darf, braucht sie eine (kostenlose) App-ID 
 5. **Registrieren** und die **Anwendungs-ID (Client-ID)** kopieren.
 6. Optional unter **API-Berechtigungen**: Microsoft Graph, delegiert, `Files.Read`, `User.Read`, `offline_access`. (Sonst fragt die App beim ersten Anmelden danach.)
 
-Die Client-ID trägst du in der App unter **Einstellungen → OneDrive-Konto** ein. Alternativ als GitHub-Variable `MS_CLIENT_ID` (Settings → Secrets and variables → Actions → Variables), dann ist sie in jeder gebauten APK schon drin.
+Die Client-ID der modplayer-Registrierung ist in `app/build.gradle.kts` fest eingebaut. Nutzer melden sich deshalb nur mit ihrem eigenen Microsoft-Konto an und müssen nichts eintragen. (Überschreibbar mit der GitHub-Variable `MS_CLIENT_ID`.)
 
 ## APK bekommen
 

@@ -42,21 +42,23 @@ fun SettingsScreen(nav: NavController, onSignIn: () -> Unit) {
         SettingsCard("OneDrive-Konto", Icons.Filled.Cloud) {
             if (!signedIn) {
                 Text(
-                    "Trage einmalig die App-ID (Client-ID) deiner Microsoft-App-Registrierung ein und melde dich an.",
+                    "Melde dich mit deinem Microsoft-Konto an und wähle danach deinen Musikordner.",
                     style = MaterialTheme.typography.bodyMedium,
                 )
-                OutlinedTextField(
-                    value = clientIdInput,
-                    onValueChange = { clientIdInput = it },
-                    label = { Text("App-ID (Client-ID)") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Text(
-                    "Weiterleitungs-URI für die Registrierung: ${AuthManager.REDIRECT_URI}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                if (BuildConfig.MS_CLIENT_ID.isBlank()) {
+                    OutlinedTextField(
+                        value = clientIdInput,
+                        onValueChange = { clientIdInput = it },
+                        label = { Text("App-ID (Client-ID)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Text(
+                        "Weiterleitungs-URI für die Registrierung: ${AuthManager.REDIRECT_URI}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
                 Button(
                     enabled = clientIdInput.isNotBlank(),
                     onClick = {
