@@ -181,7 +181,7 @@ class PlaybackService : MediaSessionService() {
         reconnectDelay = (reconnectDelay * 2).coerceAtMost(30_000L)
         handler.postDelayed({
             val item = player.currentMediaItem
-            if (player.playerError != null && item?.mediaId?.startsWith(RADIO_PREFIX) == true) {
+            if (player.playerError != null && player.playWhenReady && item?.mediaId?.startsWith(RADIO_PREFIX) == true) {
                 player.prepare()
                 player.play()
             }
