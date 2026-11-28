@@ -127,9 +127,7 @@ fun TrackList(tracks: List<Track>, showShuffle: Boolean = false, header: (@Compo
                     Button(onClick = { c.player.playTracks(tracks) }) {
                         Icon(Icons.Filled.PlayArrow, null); Spacer(Modifier.width(6.dp)); Text("Alle abspielen")
                     }
-                    FilledTonalButton(onClick = { c.player.playTracks(tracks, shuffle = true) }) {
-                        Icon(Icons.Filled.Shuffle, null); Spacer(Modifier.width(6.dp)); Text("Zufall")
-                    }
+                    ShuffleToggle(tracks)
                     Text("${tracks.size} Titel", style = MaterialTheme.typography.bodySmall)
                 }
             }
@@ -170,5 +168,32 @@ fun TracksScreen(kind: String, value: String, onBack: () -> Unit) {
 fun EmptyHint(text: String) {
     Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
         Text(text, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+/**
+ * Zufall als Umschalter: Läuft schon etwas, spielt der aktuelle Titel weiter und erst ab dem nächsten
+ * geht es zufällig weiter. Noch einmal tippen: wieder der Reihe nach. Eingeschaltet ist der Knopf dunkelrot.
+ * Läuft noch nichts, startet die Liste gleich zufällig.
+ */
+@Composable
+fun ShuffleToggle(tracks: List<Track>, enabled: Boolean = true) {
+    val c = LocalContext.current.container
+    val player by c.player.state.collectAsStateWithLifecycle()
+    val on = player.shuffle && player.mediaId != null && !player.isRadio
+    val onClick = {
+        if (player.mediaId == null || player.isRadio) c.player.playTracks(tracks, shuffle = true)
+        else c.player.toggleShuffle()
+    }
+    if (on) {
+        Button(
+            onClick = onClick,
+            enabled = enabled,
+            colors = ButtonDefaults.buttonColors(containerColor = BrandRed, contentColor = androidx.compose.ui.graphics.Color.White),
+        ) { Icon(Icons.Filled.Shuffle, null); Spacer(Modifier.width(6.dp)); Text("Zufall an") }
+    } else {
+        FilledTonalButton(onClick = onClick, enabled = enabled) {
+            Icon(Icons.Filled.Shuffle, null); Spacer(Modifier.width(6.dp)); Text("Zufall")
+        }
     }
 }

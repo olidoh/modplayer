@@ -92,9 +92,7 @@ fun PlaylistScreen(id: Long, onBack: () -> Unit) {
                         Button(onClick = { c.player.playTracks(tracks) }, enabled = tracks.isNotEmpty()) {
                             Icon(Icons.Filled.PlayArrow, null); Spacer(Modifier.width(6.dp)); Text("Abspielen")
                         }
-                        FilledTonalButton(onClick = { c.player.playTracks(tracks, shuffle = true) }, enabled = tracks.isNotEmpty()) {
-                            Icon(Icons.Filled.Shuffle, null); Spacer(Modifier.width(6.dp)); Text("Zufall")
-                        }
+                        ShuffleToggle(tracks, enabled = tracks.isNotEmpty())
                         RepeatButton(player.repeatMode) { c.player.cycleRepeat() }
                     }
                     Spacer(Modifier.height(8.dp))

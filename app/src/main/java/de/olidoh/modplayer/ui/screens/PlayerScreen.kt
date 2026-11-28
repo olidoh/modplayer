@@ -139,9 +139,16 @@ fun PlayerScreen(onClose: () -> Unit) {
 
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (!state.isRadio) {
-                IconButton(onClick = { c.player.toggleShuffle() }) {
-                    Icon(Icons.Filled.Shuffle, "Zufall",
-                        tint = if (state.shuffle) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+                // Zufall: eingeschaltet dunkelrot gefüllt, der aktuelle Titel läuft weiter
+                if (state.shuffle) {
+                    FilledIconButton(
+                        onClick = { c.player.toggleShuffle() },
+                        colors = IconButtonDefaults.filledIconButtonColors(containerColor = BrandRed, contentColor = androidx.compose.ui.graphics.Color.White),
+                    ) { Icon(Icons.Filled.Shuffle, "Zufall an") }
+                } else {
+                    IconButton(onClick = { c.player.toggleShuffle() }) {
+                        Icon(Icons.Filled.Shuffle, "Zufall aus", tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f))
+                    }
                 }
                 IconButton(onClick = { c.player.previous() }) { Icon(Icons.Filled.SkipPrevious, "Zurück", Modifier.size(36.dp)) }
             }

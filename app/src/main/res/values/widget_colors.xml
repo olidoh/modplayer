@@ -3,4 +3,5 @@
     <color name="widget_on_panel">#FF231918</color>
     <color name="widget_on_panel_variant">#FF534341</color>
     <color name="widget_accent">#FF960019</color>
+    <color name="widget_off">#FFB5A5A3</color>
 </resources>

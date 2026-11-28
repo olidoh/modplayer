@@ -147,6 +147,8 @@ class PlayerWidget : AppWidgetProvider() {
             val p = prefs(context)
             val normal = context.getColor(R.color.widget_on_panel)
             val accent = context.getColor(R.color.widget_accent)
+            /** Ausgeschaltete Umschalter (Zufall, Wiederholen) sind heller */
+            val off = context.getColor(R.color.widget_off)
             val views = RemoteViews(context.packageName, R.layout.widget_player)
 
             views.setTextViewText(R.id.widget_title, p.getString(KEY_TITLE, null) ?: "modplayer")
@@ -168,8 +170,8 @@ class PlayerWidget : AppWidgetProvider() {
                 R.id.widget_repeat,
                 if (repeat == Player.REPEAT_MODE_ONE) R.drawable.ic_w_repeat_one else R.drawable.ic_w_repeat,
             )
-            views.setInt(R.id.widget_repeat, "setColorFilter", if (repeat != Player.REPEAT_MODE_OFF) accent else normal)
-            views.setInt(R.id.widget_shuffle, "setColorFilter", if (p.getBoolean(KEY_SHUFFLE, false)) accent else normal)
+            views.setInt(R.id.widget_repeat, "setColorFilter", if (repeat != Player.REPEAT_MODE_OFF) accent else off)
+            views.setInt(R.id.widget_shuffle, "setColorFilter", if (p.getBoolean(KEY_SHUFFLE, false)) accent else off)
             listOf(R.id.widget_prev, R.id.widget_play, R.id.widget_next).forEach { views.setInt(it, "setColorFilter", normal) }
             views.setInt(R.id.widget_like, "setColorFilter", accent)
 
