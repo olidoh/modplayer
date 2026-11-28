@@ -15,6 +15,7 @@ import androidx.work.WorkerParameters
 import de.olidoh.modplayer.ModplayerApp
 import de.olidoh.modplayer.container
 import java.io.File
+import kotlinx.coroutines.sync.withLock
 
 /** Hält die Offline-Kopien der Titel aus Offline-Playlists aktuell. */
 class DownloadWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
@@ -24,14 +25,7 @@ class DownloadWorker(context: Context, params: WorkerParameters) : CoroutineWork
         val dao = c.dao
         val dir = offlineDir(applicationContext)
 
-        // Aufräumen: Dateien, die keine Offline-Playlist mehr braucht
-        val wanted = dao.offlineTrackIds().toSet()
-        for (t in dao.downloadedTracks()) {
-            if (t.id !in wanted) {
-                t.localPath?.let { File(it).delete() }
-                dao.setLocalPath(t.id, null)
-            }
-        }
+        cleanup(applicationContext, dao)
 
         val todo = dao.tracksToDownload()
         if (todo.isEmpty()) return Result.success()
@@ -73,6 +67,32 @@ class DownloadWorker(context: Context, params: WorkerParameters) : CoroutineWork
     companion object {
         private const val WORK_NAME = "offline-sync"
         private const val NOTIFICATION_ID = 42
+
+        private val cleanupLock = kotlinx.coroutines.sync.Mutex()
+
+        /** Löscht Dateien, die keine Offline-Playlist mehr braucht, auch übrig gebliebene ohne Eintrag. */
+        suspend fun cleanup(context: Context, dao: de.olidoh.modplayer.data.MusicDao) = cleanupLock.withLock {
+            val wanted = dao.offlineTrackIds().toSet()
+            val kept = mutableSetOf<String>()
+            for (t in dao.downloadedTracks()) {
+                if (t.id !in wanted) {
+                    t.localPath?.let { File(it).delete() }
+                    dao.setLocalPath(t.id, null)
+                } else {
+                    t.localPath?.let { kept += File(it).name }
+                }
+            }
+            // Dateien im Offline-Ordner, die zu keinem Titel mehr gehören (z. B. abgebrochene Downloads)
+            // Nur wenn gerade kein Download läuft, sonst könnte eine frisch geladene Datei erwischt werden
+            if (!isDownloading(context)) {
+                offlineDir(context).listFiles()?.forEach { f -> if (f.name !in kept) f.delete() }
+            }
+        }
+
+        private fun isDownloading(context: Context): Boolean = runCatching {
+            WorkManager.getInstance(context).getWorkInfosForUniqueWork(WORK_NAME).get()
+                .any { it.state == androidx.work.WorkInfo.State.RUNNING }
+        }.getOrDefault(true)
 
         fun offlineDir(context: Context): File = File(context.filesDir, "offline").apply { mkdirs() }
 

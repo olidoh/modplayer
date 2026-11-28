@@ -301,7 +301,17 @@ class LibraryRepository(
     }
 
     /** Lädt fehlende Titel aus Offline-Playlists und entfernt nicht mehr benötigte Dateien. */
-    fun syncOffline() = DownloadWorker.enqueue(context, settings.wifiOnly.value)
+    /**
+     * Offline-Dateien abgleichen. Nicht mehr benötigte Dateien (Titel aus allen Offline-Playlists entfernt,
+     * Playlist gelöscht oder nicht mehr offline) werden sofort vom Handy gelöscht, auch ohne WLAN;
+     * neue Titel lädt der Download-Job, sobald das Netz passt.
+     */
+    fun syncOffline() {
+        scope.launch { runCatching { cleanupOffline() } }
+        DownloadWorker.enqueue(context, settings.wifiOnly.value)
+    }
+
+    suspend fun cleanupOffline() = DownloadWorker.cleanup(context, dao)
 
     fun offlineBytes(): Long = DownloadWorker.offlineDir(context).listFiles()?.sumOf { it.length() } ?: 0
 
