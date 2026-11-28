@@ -4,6 +4,12 @@ import android.app.Application
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
+import coil.ImageLoader
+import coil.ImageLoaderFactory
+import de.olidoh.modplayer.onedrive.CoverFetcher
+import de.olidoh.modplayer.onedrive.CoverKeyer
+import de.olidoh.modplayer.onedrive.CoverStore
+import kotlinx.coroutines.launch
 import de.olidoh.modplayer.auth.AuthManager
 import de.olidoh.modplayer.data.AppDatabase
 import de.olidoh.modplayer.data.LibraryRepository
@@ -17,7 +23,7 @@ import kotlinx.coroutines.SupervisorJob
 import okhttp3.OkHttpClient
 import java.util.concurrent.TimeUnit
 
-class ModplayerApp : Application() {
+class ModplayerApp : Application(), ImageLoaderFactory {
     lateinit var container: AppContainer
         private set
 
@@ -28,7 +34,19 @@ class ModplayerApp : Application() {
         nm.createNotificationChannel(
             NotificationChannel(DOWNLOAD_CHANNEL, "Downloads", NotificationManager.IMPORTANCE_LOW)
         )
+        // Nach einem Update fehlende Ordner-IDs (für Cover) durch erneutes Einlesen nachtragen
+        container.scope.launch {
+            if (container.dao.countMissingParent() > 0 && container.auth.signedIn.value) container.repo.startScan()
+        }
     }
+
+    override fun newImageLoader(): ImageLoader = ImageLoader.Builder(this)
+        .components {
+            add(CoverKeyer())
+            add(CoverFetcher.Factory { container.covers })
+        }
+        .crossfade(true)
+        .build()
 
     companion object {
         const val DOWNLOAD_CHANNEL = "downloads"
@@ -48,6 +66,7 @@ class AppContainer(val context: Context) {
         .build()
     val graph = GraphClient(http, auth)
     val radio = RadioBrowserClient(http)
+    val covers = CoverStore(context, graph)
     val repo = LibraryRepository(context, dao, graph, settings, scope)
     val player: PlayerConnection by lazy { PlayerConnection(context) }
 }

@@ -20,6 +20,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.Player
 import coil.compose.AsyncImage
 import de.olidoh.modplayer.container
+import de.olidoh.modplayer.onedrive.Cover
 import de.olidoh.modplayer.ui.formatDuration
 import de.olidoh.modplayer.ui.tileColor
 import kotlinx.coroutines.delay
@@ -61,8 +62,12 @@ fun PlayerScreen(onClose: () -> Unit) {
                 if (state.isRadio) Icons.Filled.Radio else Icons.Filled.MusicNote, null,
                 tint = Color.White, modifier = Modifier.size(120.dp),
             )
-            state.artworkUri?.let {
-                AsyncImage(it, null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize(0.7f))
+            if (state.trackId != null) {
+                AsyncImage(Cover(state.trackId!!, state.parentId.orEmpty()), null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            } else {
+                state.artworkUri?.let {
+                    AsyncImage(it, null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize(0.7f))
+                }
             }
         }
         Spacer(Modifier.height(32.dp))

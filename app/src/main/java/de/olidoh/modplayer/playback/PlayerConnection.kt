@@ -9,7 +9,9 @@ import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
+import de.olidoh.modplayer.container
 import de.olidoh.modplayer.data.RadioStation
+import de.olidoh.modplayer.onedrive.Cover
 import de.olidoh.modplayer.data.Track
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -27,6 +29,7 @@ data class PlayerUiState(
     val hasNext: Boolean = false,
     val hasPrevious: Boolean = false,
     val error: String? = null,
+    val parentId: String? = null,
 ) {
     val isRadio: Boolean get() = mediaId?.startsWith(RADIO_PREFIX) == true
     val trackId: String? get() = mediaId?.takeIf { it.startsWith(TRACK_PREFIX) }?.removePrefix(TRACK_PREFIX)
@@ -35,9 +38,10 @@ data class PlayerUiState(
 
 const val TRACK_PREFIX = "track:"
 const val RADIO_PREFIX = "radio:"
+const val EXTRA_PARENT = "parentId"
 
 /** Verbindung der Oberfläche zum Wiedergabe-Dienst. */
-class PlayerConnection(context: Context) {
+class PlayerConnection(private val context: Context) {
     private var controller: MediaController? = null
     private val pending = mutableListOf<(MediaController) -> Unit>()
 
@@ -85,6 +89,7 @@ class PlayerConnection(context: Context) {
             hasNext = c.hasNextMediaItem(),
             hasPrevious = c.hasPreviousMediaItem(),
             error = c.playerError?.let { it.cause?.message ?: it.errorCodeName },
+            parentId = c.currentMediaItem?.mediaMetadata?.extras?.getString(EXTRA_PARENT),
         )
     }
 
@@ -92,7 +97,8 @@ class PlayerConnection(context: Context) {
 
     fun playTracks(tracks: List<Track>, startIndex: Int = 0, shuffle: Boolean = false) {
         if (tracks.isEmpty()) return
-        val items = tracks.map { it.toMediaItem() }
+        val covers = context.container.covers
+        val items = tracks.map { it.toMediaItem(covers.cached(Cover(it.id, it.parentId))) }
         withController { c ->
             c.shuffleModeEnabled = shuffle
             val start = if (shuffle) tracks.indices.random() else startIndex.coerceIn(tracks.indices)
@@ -140,7 +146,7 @@ class PlayerConnection(context: Context) {
     }
 }
 
-fun Track.toMediaItem(): MediaItem {
+fun Track.toMediaItem(coverFile: java.io.File? = null): MediaItem {
     val uri = PlaybackService.trackUri(id)
     return MediaItem.Builder()
         .setMediaId(TRACK_PREFIX + id)
@@ -157,6 +163,8 @@ fun Track.toMediaItem(): MediaItem {
                 .setMediaType(MediaMetadata.MEDIA_TYPE_MUSIC)
                 .setIsPlayable(true)
                 .setIsBrowsable(false)
+                .setArtworkUri(coverFile?.let { Uri.fromFile(it) })
+                .setExtras(android.os.Bundle().apply { putString(EXTRA_PARENT, parentId) })
                 .build()
         )
         .build()

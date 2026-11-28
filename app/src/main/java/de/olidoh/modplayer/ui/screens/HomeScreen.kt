@@ -33,6 +33,7 @@ fun HomeScreen(nav: NavController) {
     val signedIn by c.auth.signedIn.collectAsStateWithLifecycle()
     val folder by c.settings.folder.collectAsStateWithLifecycle()
     val player by c.player.state.collectAsStateWithLifecycle()
+    val trackCount by c.repo.trackCount.collectAsStateWithLifecycle(0)
 
     var newPlaylist by remember { mutableStateOf(false) }
     var stationMenu by remember { mutableStateOf<RadioStation?>(null) }
@@ -82,6 +83,16 @@ fun HomeScreen(nav: NavController) {
                     // Lang drücken spielt die Playlist direkt ab
                     scope.launch { c.player.playTracks(c.repo.playlistTracks(p.id).first()) }
                 },
+            )
+        }
+        item(key = "all-tracks") {
+            Tile(
+                title = "Ganze Bibliothek",
+                subtitle = "$trackCount Titel · Zufall",
+                icon = Icons.Filled.Shuffle,
+                color = MaterialTheme.colorScheme.secondary,
+                onClick = { scope.launch { c.player.playTracks(c.repo.tracks.first(), shuffle = true) } },
+                onLongClick = { scope.launch { c.player.playTracks(c.repo.tracks.first()) } },
             )
         }
         item(key = "add-playlist") { AddTile("Neue Playlist") { newPlaylist = true } }

@@ -1,3 +1,4 @@
 <resources>
     <string name="app_name">modplayer</string>
+    <string name="widget_description">Aktueller Titel mit Steuerung und „Mag ich“</string>
 </resources>

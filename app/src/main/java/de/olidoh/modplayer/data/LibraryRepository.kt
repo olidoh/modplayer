@@ -5,6 +5,7 @@ import de.olidoh.modplayer.download.DownloadWorker
 import de.olidoh.modplayer.onedrive.DriveItem
 import de.olidoh.modplayer.onedrive.GraphClient
 import de.olidoh.modplayer.radio.RadioBrowserStation
+import de.olidoh.modplayer.widget.PlayerWidget
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
@@ -67,7 +68,7 @@ class LibraryRepository(
                     for (item in children) {
                         when {
                             item.folder != null -> queue.add(item.id to "$path/${item.name}")
-                            GraphClient.isAudio(item) -> batch += item.toTrack(path, scanTime, existing[item.id]?.localPath)
+                            GraphClient.isAudio(item) -> batch += item.toTrack(id, path, scanTime, existing[item.id]?.localPath)
                         }
                     }
                     if (batch.isNotEmpty()) dao.upsertTracks(batch)
@@ -85,7 +86,7 @@ class LibraryRepository(
         }
     }
 
-    private fun DriveItem.toTrack(path: String, scanTime: Long, localPath: String?): Track {
+    private fun DriveItem.toTrack(folderId: String, path: String, scanTime: Long, localPath: String?): Track {
         val a = audio
         val baseName = name.substringBeforeLast('.')
         return Track(
@@ -102,6 +103,7 @@ class LibraryRepository(
             durationMs = a?.duration ?: 0,
             size = size,
             folderPath = path,
+            parentId = folderId,
             localPath = localPath?.takeIf { File(it).exists() },
             lastSeen = scanTime,
         )
@@ -117,6 +119,7 @@ class LibraryRepository(
         } else {
             dao.removeEntry(AppDatabase.LIKED_ID, trackId)
         }
+        PlayerWidget.onLikeChanged(context, trackId, liked)
         syncOffline()
     }
 
@@ -147,6 +150,7 @@ class LibraryRepository(
     suspend fun removeFromPlaylist(playlistId: Long, trackId: String): PlaylistEntry? {
         val entry = dao.entry(playlistId, trackId)
         dao.removeEntry(playlistId, trackId)
+        if (playlistId == AppDatabase.LIKED_ID) PlayerWidget.onLikeChanged(context, trackId, false)
         syncOffline()
         return entry
     }
@@ -154,6 +158,7 @@ class LibraryRepository(
     /** Stellt einen entfernten Eintrag an alter Position wieder her (für „Rückgängig“). */
     suspend fun restoreEntry(entry: PlaylistEntry) {
         dao.insertEntry(entry)
+        if (entry.playlistId == AppDatabase.LIKED_ID) PlayerWidget.onLikeChanged(context, entry.trackId, true)
         syncOffline()
     }
 

@@ -17,6 +17,12 @@ import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
+import com.google.common.util.concurrent.SettableFuture
+import androidx.media3.common.Player
+import de.olidoh.modplayer.data.AppDatabase
+import de.olidoh.modplayer.onedrive.Cover
+import de.olidoh.modplayer.widget.PlayerWidget
+import kotlinx.coroutines.launch
 import de.olidoh.modplayer.MainActivity
 import de.olidoh.modplayer.container
 import java.io.File
@@ -67,10 +73,27 @@ class PlaybackService : MediaSessionService() {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
 
+        attachListeners(player)
+
         session = MediaSession.Builder(this, player)
             .setSessionActivity(openApp)
             .setCallback(object : MediaSession.Callback {
                 // Der Controller überträgt keine URIs; wir setzen sie aus den Request-Metadaten.
+                override fun onPlaybackResumption(
+                    mediaSession: MediaSession,
+                    controller: MediaSession.ControllerInfo,
+                ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> {
+                    val future = SettableFuture.create<MediaSession.MediaItemsWithStartPosition>()
+                    c.scope.launch {
+                        try {
+                            future.set(loadSavedQueue())
+                        } catch (e: Exception) {
+                            future.setException(e)
+                        }
+                    }
+                    return future
+                }
+
                 override fun onAddMediaItems(
                     mediaSession: MediaSession,
                     controller: MediaSession.ControllerInfo,
@@ -84,6 +107,78 @@ class PlaybackService : MediaSessionService() {
                     )
             })
             .build()
+    }
+
+    private val prefs by lazy { getSharedPreferences("queue", MODE_PRIVATE) }
+
+    private fun attachListeners(player: Player) {
+        val c = applicationContext.container
+        player.addListener(object : Player.Listener {
+            override fun onEvents(player: Player, events: Player.Events) {
+                if (events.containsAny(
+                        Player.EVENT_MEDIA_ITEM_TRANSITION, Player.EVENT_IS_PLAYING_CHANGED,
+                        Player.EVENT_MEDIA_METADATA_CHANGED, Player.EVENT_TIMELINE_CHANGED,
+                    )
+                ) {
+                    updateWidget(player)
+                }
+                if (events.containsAny(Player.EVENT_MEDIA_ITEM_TRANSITION, Player.EVENT_TIMELINE_CHANGED)) {
+                    saveQueue(player)
+                }
+                if (events.contains(Player.EVENT_IS_PLAYING_CHANGED) && !player.isPlaying) {
+                    prefs.edit().putLong(KEY_POS, player.currentPosition).apply()
+                }
+            }
+        })
+    }
+
+    private fun updateWidget(player: Player) {
+        val c = applicationContext.container
+        val item = player.currentMediaItem
+        val md = player.mediaMetadata
+        val mediaId = item?.mediaId
+        val trackId = mediaId?.takeIf { it.startsWith(TRACK_PREFIX) }?.removePrefix(TRACK_PREFIX)
+        val parentId = item?.mediaMetadata?.extras?.getString(EXTRA_PARENT).orEmpty()
+        val station = item?.mediaMetadata?.station?.toString()
+        val title = md.title?.toString().orEmpty().ifBlank { station ?: "modplayer" }
+        val subtitle = if (trackId == null) station.orEmpty() else listOfNotNull(md.artist).joinToString()
+        val playing = player.isPlaying || (player.playWhenReady && player.playbackState == Player.STATE_BUFFERING)
+        c.scope.launch {
+            val liked = trackId != null && c.dao.isLiked(trackId)
+            val cover = trackId?.let { c.covers.get(Cover(it, parentId)) }
+            PlayerWidget.update(applicationContext, title, subtitle, playing, trackId, liked, cover)
+        }
+    }
+
+    /** Merkt sich die Warteschlange (nur Titel), damit Wiedergabe nach Neustart fortgesetzt werden kann. */
+    private fun saveQueue(player: Player) {
+        val ids = (0 until player.mediaItemCount)
+            .map { player.getMediaItemAt(it).mediaId }
+            .filter { it.startsWith(TRACK_PREFIX) }
+            .map { it.removePrefix(TRACK_PREFIX) }
+        if (ids.isEmpty()) return
+        prefs.edit()
+            .putString(KEY_IDS, ids.joinToString("\n"))
+            .putInt(KEY_INDEX, player.currentMediaItemIndex)
+            .putLong(KEY_POS, player.currentPosition)
+            .apply()
+    }
+
+    private suspend fun loadSavedQueue(): MediaSession.MediaItemsWithStartPosition {
+        val c = applicationContext.container
+        var ids = prefs.getString(KEY_IDS, null)?.split("\n")?.filter { it.isNotBlank() }.orEmpty()
+        var index = prefs.getInt(KEY_INDEX, 0)
+        var pos = prefs.getLong(KEY_POS, 0)
+        if (ids.isEmpty()) {
+            // Noch nie etwas gespielt: mit „Mag ich“ starten
+            ids = c.dao.playlistTracksOnce(AppDatabase.LIKED_ID).map { it.id }
+            index = 0; pos = 0
+        }
+        val byId = ids.chunked(500).flatMap { c.dao.tracksByIds(it) }.associateBy { it.id }
+        val tracks = ids.mapNotNull { byId[it] }
+        if (tracks.isEmpty()) throw IllegalStateException("Nichts zum Fortsetzen")
+        val items = tracks.map { it.toMediaItem(c.covers.cached(Cover(it.id, it.parentId))) }
+        return MediaSession.MediaItemsWithStartPosition(items, index.coerceIn(items.indices), pos)
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = session
@@ -104,6 +199,9 @@ class PlaybackService : MediaSessionService() {
 
     companion object {
         const val SCHEME = "onedrive"
+        private const val KEY_IDS = "ids"
+        private const val KEY_INDEX = "index"
+        private const val KEY_POS = "pos"
         fun trackUri(id: String): Uri = Uri.parse("$SCHEME://item/$id")
     }
 }

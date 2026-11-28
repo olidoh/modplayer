@@ -48,6 +48,15 @@ data class AudioFacet(
 data class ParentReference(val path: String? = null)
 
 @Serializable
+private data class ThumbnailSet(val medium: Thumbnail? = null, val large: Thumbnail? = null, val small: Thumbnail? = null)
+
+@Serializable
+private data class Thumbnail(val url: String? = null)
+
+@Serializable
+private data class ThumbnailPage(val value: List<ThumbnailSet> = emptyList())
+
+@Serializable
 private data class ItemPage(
     val value: List<DriveItem> = emptyList(),
     @SerialName("@odata.nextLink") val nextLink: String? = null,
@@ -97,6 +106,27 @@ class GraphClient(private val http: OkHttpClient, private val auth: AuthManager)
             tmp.delete()
             throw IOException("Datei konnte nicht gespeichert werden")
         }
+    }
+
+    /** URL des Vorschaubilds (z. B. eingebettetes Album-Cover) oder null, wenn es keins gibt. */
+    suspend fun thumbnailUrl(id: String): String? {
+        val body = try {
+            get("$GRAPH/me/drive/items/$id/thumbnails")
+        } catch (e: GraphException) {
+            if (e.code == 404 || e.code == 400) return null else throw e
+        }
+        val set = json.decodeFromString<ThumbnailPage>(body).value.firstOrNull() ?: return null
+        return (set.medium ?: set.large ?: set.small)?.url
+    }
+
+    /** Lädt eine bereits authentifizierte URL (ohne Token) in eine Datei. */
+    suspend fun downloadPlain(url: String, target: File) = withContext(Dispatchers.IO) {
+        val tmp = File(target.parentFile, target.name + ".part")
+        http.newCall(Request.Builder().url(url).build()).execute().use { resp ->
+            if (!resp.isSuccessful) throw GraphException(resp.code, "Bild nicht ladbar (${resp.code})")
+            tmp.outputStream().use { out -> resp.body!!.byteStream().copyTo(out) }
+        }
+        tmp.renameTo(target)
     }
 
     private suspend fun get(url: String): String {

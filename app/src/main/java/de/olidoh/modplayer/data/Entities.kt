@@ -1,5 +1,6 @@
 package de.olidoh.modplayer.data
 
+import androidx.room.ColumnInfo
 import androidx.room.Embedded
 import androidx.room.Entity
 import androidx.room.ForeignKey
@@ -22,6 +23,8 @@ data class Track(
     val durationMs: Long,
     val size: Long,
     val folderPath: String,
+    /** ID des Ordners auf OneDrive (für Ordner-Cover) */
+    @ColumnInfo(defaultValue = "''") val parentId: String = "",
     /** Pfad der heruntergeladenen Datei, falls offline verfügbar */
     val localPath: String?,
     val lastSeen: Long,
@@ -78,4 +81,10 @@ data class RadioStation(
     val position: Long = 0,
 )
 
-data class NameCount(val name: String, val sub: String?, val count: Int)
+data class NameCount(
+    val name: String,
+    val sub: String?,
+    val count: Int,
+    val coverId: String? = null,
+    val coverParent: String? = null,
+)

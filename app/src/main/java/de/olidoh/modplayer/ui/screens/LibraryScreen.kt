@@ -61,18 +61,23 @@ fun LibraryScreen(nav: NavController) {
             }
             1 -> {
                 val artists by c.repo.artists.collectAsStateWithLifecycle(emptyList())
-                NameList(artists, Icons.Filled.Person) { nav.navigate(Routes.tracks("artist", it)) }
+                NameList(artists, Icons.Filled.Person, covers = false) { nav.navigate(Routes.tracks("artist", it)) }
             }
             else -> {
                 val albums by c.repo.albums.collectAsStateWithLifecycle(emptyList())
-                NameList(albums, Icons.Filled.Album) { nav.navigate(Routes.tracks("album", it)) }
+                NameList(albums, Icons.Filled.Album, covers = true) { nav.navigate(Routes.tracks("album", it)) }
             }
         }
     }
 }
 
 @Composable
-private fun NameList(entries: List<NameCount>, icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: (String) -> Unit) {
+private fun NameList(
+    entries: List<NameCount>,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    covers: Boolean,
+    onClick: (String) -> Unit,
+) {
     if (entries.isEmpty()) {
         EmptyHint("Noch keine Musik eingelesen. Wähle in den Einstellungen deinen OneDrive-Musikordner.")
         return
@@ -81,7 +86,10 @@ private fun NameList(entries: List<NameCount>, icon: androidx.compose.ui.graphic
         items(entries, key = { it.name }) { e ->
             ListItem(
                 modifier = Modifier.clickable { onClick(e.name) },
-                leadingContent = { Icon(icon, null) },
+                leadingContent = {
+                    if (covers) CoverImage(e.coverId, e.coverParent, Modifier.size(48.dp), fallback = icon)
+                    else Icon(icon, null)
+                },
                 headlineContent = { Text(e.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 supportingContent = { Text(listOfNotNull(e.sub, "${e.count} Titel").joinToString(" · ")) },
             )
@@ -101,11 +109,18 @@ fun TrackList(tracks: List<Track>, showShuffle: Boolean = false, header: (@Compo
         header?.let { h -> item { h() } }
         if (showShuffle && tracks.isNotEmpty()) {
             item {
-                Row(Modifier.padding(16.dp, 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilledTonalButton(onClick = { c.player.playTracks(tracks, shuffle = true) }) {
-                        Icon(Icons.Filled.Shuffle, null); Spacer(Modifier.width(6.dp)); Text("Zufallswiedergabe")
+                Row(
+                    Modifier.padding(16.dp, 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Button(onClick = { c.player.playTracks(tracks) }) {
+                        Icon(Icons.Filled.PlayArrow, null); Spacer(Modifier.width(6.dp)); Text("Alle abspielen")
                     }
-                    Text("${tracks.size} Titel", modifier = Modifier.align(Alignment.CenterVertically))
+                    FilledTonalButton(onClick = { c.player.playTracks(tracks, shuffle = true) }) {
+                        Icon(Icons.Filled.Shuffle, null); Spacer(Modifier.width(6.dp)); Text("Zufall")
+                    }
+                    Text("${tracks.size} Titel", style = MaterialTheme.typography.bodySmall)
                 }
             }
         }

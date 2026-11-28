@@ -32,8 +32,36 @@ import de.olidoh.modplayer.container
 import de.olidoh.modplayer.data.AppDatabase
 import de.olidoh.modplayer.data.PlaylistType
 import de.olidoh.modplayer.data.Track
+import de.olidoh.modplayer.onedrive.Cover
 import de.olidoh.modplayer.playback.PlayerUiState
 import kotlinx.coroutines.launch
+
+/** Kleines Cover mit Symbol als Ersatz, solange (oder falls) kein Bild da ist. */
+@Composable
+fun CoverImage(
+    itemId: String?,
+    parentId: String?,
+    modifier: Modifier = Modifier,
+    fallback: ImageVector = Icons.Filled.MusicNote,
+    corner: Int = 8,
+) {
+    Box(
+        modifier
+            .clip(RoundedCornerShape(corner.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(fallback, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (itemId != null) {
+            AsyncImage(
+                model = Cover(itemId, parentId.orEmpty()),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+    }
+}
 
 /** Quadratische Kachel für Playlists und Radiosender. */
 @Composable
@@ -129,6 +157,7 @@ fun TrackRow(
     var addDialog by remember { mutableStateOf(false) }
     ListItem(
         modifier = Modifier.clickable(onClick = onClick),
+        leadingContent = { CoverImage(track.id, track.parentId, Modifier.size(48.dp)) },
         headlineContent = {
             Text(
                 track.title, maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -243,10 +272,11 @@ fun MiniPlayer(state: PlayerUiState, onOpen: () -> Unit) {
     val liked by c.repo.likedIds.collectAsStateWithLifecycle(emptySet())
     Surface(tonalElevation = 3.dp, modifier = Modifier.fillMaxWidth().clickable(onClick = onOpen)) {
         Row(Modifier.padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(
-                if (state.isRadio) Icons.Filled.Radio else Icons.Filled.MusicNote,
-                contentDescription = null, modifier = Modifier.size(32.dp),
-            )
+            if (state.trackId != null) {
+                CoverImage(state.trackId, state.parentId, Modifier.size(44.dp))
+            } else {
+                Icon(Icons.Filled.Radio, contentDescription = null, modifier = Modifier.size(32.dp))
+            }
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(state.title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge)

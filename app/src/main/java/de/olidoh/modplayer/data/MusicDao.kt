@@ -28,12 +28,14 @@ interface MusicDao {
     )
     fun searchTracks(q: String): Flow<List<Track>>
 
-    @Query("SELECT artist AS name, NULL AS sub, COUNT(*) AS count FROM tracks GROUP BY artist ORDER BY artist COLLATE NOCASE")
+    @Query("SELECT artist AS name, NULL AS sub, COUNT(*) AS count, MIN(id) AS coverId, MIN(parentId) AS coverParent " +
+            "FROM tracks GROUP BY artist ORDER BY artist COLLATE NOCASE")
     fun observeArtists(): Flow<List<NameCount>>
 
     @Query(
         "SELECT album AS name, MIN(CASE WHEN albumArtist != '' THEN albumArtist ELSE artist END) AS sub, " +
-            "COUNT(*) AS count FROM tracks GROUP BY album ORDER BY album COLLATE NOCASE"
+            "COUNT(*) AS count, MIN(id) AS coverId, MIN(parentId) AS coverParent " +
+            "FROM tracks GROUP BY album ORDER BY album COLLATE NOCASE"
     )
     fun observeAlbums(): Flow<List<NameCount>>
 
@@ -46,8 +48,17 @@ interface MusicDao {
     @Query("SELECT COUNT(*) FROM tracks")
     fun observeTrackCount(): Flow<Int>
 
+    @Query("SELECT COUNT(*) FROM tracks WHERE parentId = ''")
+    suspend fun countMissingParent(): Int
+
     @Query("SELECT * FROM tracks")
     suspend fun allTracks(): List<Track>
+
+    @Query("SELECT * FROM tracks WHERE id IN (:ids)")
+    suspend fun tracksByIds(ids: List<String>): List<Track>
+
+    @Query("SELECT t.* FROM tracks t JOIN playlist_entries e ON e.trackId = t.id WHERE e.playlistId = :id ORDER BY e.position")
+    suspend fun playlistTracksOnce(id: Long): List<Track>
 
     @Upsert
     suspend fun upsertTracks(tracks: List<Track>)
