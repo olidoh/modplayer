@@ -58,7 +58,8 @@ E-Mail: <a class="em" href="#" data-k="116.104.112.115.71.118.115.112.125.108.12
 <h2>Anmeldung und Musik auf OneDrive</h2>
 <p>Damit modplayer Ihre Musik abspielen kann, melden Sie sich bei Microsoft an. Die Anmeldung findet auf der Seite von Microsoft statt (<code>login.microsoftonline.com</code>); Ihr Passwort gibt die App nie zu sehen. Die App erhält von Microsoft ein Zugriffstoken mit diesen Rechten:</p>
 <ul>
-<li><code>Files.Read</code> – Dateien in Ihrem OneDrive lesen (nur lesen, nichts ändern oder löschen),</li>
+<li><code>Files.Read</code> – Dateien in Ihrem OneDrive lesen (Ihre Musik wird nur gelesen, nicht geändert oder gelöscht),</li>
+<li><code>Files.ReadWrite.AppFolder</code> – nur im eigenen App-Ordner <em>Apps › modplayer</em> auf Ihrem OneDrive eine Datei anlegen und ändern, in der Ihre Playlists, „Mag ich“ und Radiosender gespeichert werden, damit sie auf allen Ihren Geräten gleich sind. Auf andere Ordner hat die App keinen Schreibzugriff,</li>
 <li><code>User.Read</code> – Ihr Name und Ihre Kontokennung, um die Anmeldung anzuzeigen,</li>
 <li><code>offline_access</code> – angemeldet bleiben, ohne dass Sie sich jedes Mal neu anmelden.</li>
 </ul>
@@ -72,7 +73,7 @@ E-Mail: <a class="em" href="#" data-k="116.104.112.115.71.118.115.112.125.108.12
 <li>Einstellungen und die zuletzt gespielte Warteschlange,</li>
 <li>Musikdateien, die Sie für „Offline verfügbar“ heruntergeladen haben.</li>
 </ul>
-<p>Diese Daten werden nicht in die Android-Sicherung übernommen und verlassen Ihr Gerät nicht. Beim Abmelden werden die Anmeldedaten gelöscht; beim Deinstallieren alles.</p>
+<p>Diese Daten werden nicht in die Android-Sicherung übernommen. Ausnahme: Ihre Playlists, „Mag ich“ und Radiosender werden zusätzlich als Synchronisationsdatei im App-Ordner <em>Apps › modplayer</em> auf Ihrem eigenen OneDrive gespeichert (siehe oben). Diese Datei können Sie dort jederzeit selbst löschen. Beim Abmelden werden die Anmeldedaten gelöscht; beim Deinstallieren alles auf dem Gerät.</p>
 
 <h2>Internetradio</h2>
 <p>Suchen Sie nach einem Sender, sendet die App Ihren Suchbegriff an das freie Verzeichnis <a href="https://www.radio-browser.info">radio-browser.info</a> (Server zum Beispiel in Deutschland, Österreich und den Niederlanden). Spielen Sie einen Sender ab, ruft die App dessen Stream direkt beim jeweiligen Radioanbieter ab. In beiden Fällen erhält der Dienst technisch bedingt Ihre IP-Adresse und Geräteangaben wie den App-Namen. Manche Sender senden ihren Stream unverschlüsselt (http); die App lässt das zu, damit diese Sender funktionieren.</p>
