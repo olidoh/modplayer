@@ -39,3 +39,26 @@ Geräte erhalten das Update je nach Update-Richtlinie meist innerhalb eines Tage
 
 Bringt eine Version neue Berechtigungen mit und ist „Neue Berechtigungen automatisch genehmigen“ aus,
 muss die App in Managed Google Play erneut **genehmigt** werden.
+
+## Store-Eintrag
+
+Texte, Symbol, Vorstellungsgrafik und Screenshots liegen im Ordner `play/`:
+
+| Datei | Inhalt |
+|---|---|
+| `play/de-DE/titel.txt` | App-Name, max. 30 Zeichen |
+| `play/de-DE/kurzbeschreibung.txt` | Kurzbeschreibung, max. 80 Zeichen |
+| `play/de-DE/beschreibung.txt` | Vollständige Beschreibung, max. 4000 Zeichen |
+| `play/icon-512.png` | App-Symbol 512 × 512 |
+| `play/feature-graphic.png` | Vorstellungsgrafik 1024 × 500 |
+| `play/screenshots/telefon/` | Handy-Screenshots, 2 bis 8, alphabetisch sortiert |
+| `play/screenshots/tablet7/`, `tablet10/` | optional, Tablet-Screenshots |
+
+Ändern, pushen, dann Workflow `store-eintrag.yml` starten:
+
+```
+gh api -X POST repos/olidoh/modplayer/actions/workflows/store-eintrag.yml/dispatches -f ref=main -f 'inputs[hochladen]=true'
+```
+
+Ohne `hochladen=true` prüft der Workflow nur (Längen, Bildgrößen) und zeigt den aktuellen Eintrag bei Google Play.
+Er ersetzt jeweils alle Bilder eines Typs. Eine neue App-Version ist dafür nicht nötig.

@@ -1,0 +1,14 @@
+modplayer spielt die Musik ab, die in Ihrem eigenen OneDrive liegt, und dazu Internetradio. Kein Abo, kein eigenes Konto: Sie melden sich nur mit Ihrem Microsoft-Konto an.
+
+Funktionen
+• Musikordner in OneDrive wählen, Titel werden mit Interpret und Album eingelesen und direkt gestreamt
+• Bibliothek nach Titeln, Interpreten und Alben, mit Suche und Zufallswiedergabe
+• Playlists als Kacheln auf dem Startbildschirm der App
+• „Offline verfügbar“ je Playlist – auf Wunsch nur im WLAN, Speicher wird beim Ausschalten wieder frei
+• „Mag ich“: Herz antippen, schon ist der Titel in der automatischen Playlist
+• Playlists, „Mag ich“ und Radiosender sind über Ihr OneDrive auf allen Geräten gleich
+• Internetradio: Sender aus radio-browser.info suchen oder eigene Stream-Adresse, als Kachel ablegen, mit Anzeige des aktuellen Titels
+• Wiedergabe im Hintergrund, Steuerung über Sperrbildschirm, Benachrichtigung und Bluetooth
+
+Keine Werbung, kein Tracking, kein eigener Server.
+modplayer ist keine App von Microsoft. Quellcode unter der Apache-Lizenz 2.0.
