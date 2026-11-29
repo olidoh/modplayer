@@ -144,6 +144,13 @@ class PlaybackService : MediaSessionService() {
                 reconnectDelay = 2_000L
             }
 
+            /** Webradio: Der Sender schickt den laufenden Titel im Stream mit (ICY „StreamTitle“). */
+            override fun onMetadata(metadata: androidx.media3.common.Metadata) {
+                val icy = (0 until metadata.length()).map { metadata.get(it) }
+                    .filterIsInstance<androidx.media3.extractor.metadata.icy.IcyInfo>().firstOrNull() ?: return
+                showRadioTitle(player, icy.title?.trim()?.trim('-', ' ')?.takeIf { it.isNotEmpty() })
+            }
+
             override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
                 // Radio: nach einem Abbruch selbst neu verbinden, solange der Nutzer nicht auf Pause gedrückt hat
                 if (player.currentMediaItem?.mediaId?.startsWith(RADIO_PREFIX) == true) scheduleReconnect(player)
@@ -171,6 +178,23 @@ class PlaybackService : MediaSessionService() {
                 }
             }
         })
+    }
+
+    /** Schreibt den laufenden Radiotitel in die Metadaten (App, Widget, Benachrichtigung, Auto). */
+    private fun showRadioTitle(player: Player, song: String?) {
+        val item = player.currentMediaItem ?: return
+        if (!item.mediaId.startsWith(RADIO_PREFIX)) return
+        val md = item.mediaMetadata
+        val station = md.station?.toString() ?: md.title?.toString().orEmpty()
+        val title = song ?: station
+        if (md.title?.toString() == title) return
+        val updated = md.buildUpon()
+            .setTitle(title)
+            .setArtist(if (song != null) station else null)
+            .setStation(station)
+            .build()
+        // Gleiche Stream-URL: der Player tauscht nur die Anzeige, die Wiedergabe läuft ohne Unterbrechung weiter
+        runCatching { player.replaceMediaItem(player.currentMediaItemIndex, item.buildUpon().setMediaMetadata(updated).build()) }
     }
 
     private var reconnectDelay = 2_000L
