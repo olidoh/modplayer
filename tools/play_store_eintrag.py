@@ -102,9 +102,16 @@ def main():
             alt = {}
         print(f"\nBisher bei Google Play ({SPRACHE}): Titel '{alt.get('title', '')}', "
               f"Kurz {len(alt.get('shortDescription', ''))} Zeichen, Beschreibung {len(alt.get('fullDescription', ''))} Zeichen")
+        try:
+            print("Standardsprache:", edits.details().get(packageName=a.package, editId=edit_id).execute().get("defaultLanguage"))
+        except HttpError as e:
+            print(f"Standardsprache nicht lesbar: {e.status_code}")
         for typ, _ in bilder:
-            n = len(edits.images().list(packageName=a.package, editId=edit_id, language=SPRACHE,
-                                        imageType=typ).execute().get("images", []))
+            try:
+                n = len(edits.images().list(packageName=a.package, editId=edit_id, language=SPRACHE,
+                                            imageType=typ).execute().get("images", []))
+            except HttpError:
+                n = 0  # noch kein Eintrag in dieser Sprache
             print(f"Bisher {typ}: {n}")
 
         if not a.hochladen:
