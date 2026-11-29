@@ -49,6 +49,7 @@ Texte, Symbol, Vorstellungsgrafik und Screenshots liegen im Ordner `play/`:
 | `play/de-DE/titel.txt` | App-Name, max. 30 Zeichen |
 | `play/de-DE/kurzbeschreibung.txt` | Kurzbeschreibung, max. 80 Zeichen |
 | `play/de-DE/beschreibung.txt` | Vollständige Beschreibung, max. 4000 Zeichen |
+| `play/en-US/…` | Englische Übersetzung (gleiche Dateinamen); eigene `feature-graphic.png` mit englischem Text. Deutsch ist Standardsprache. |
 | `play/icon-512.png` | App-Symbol 512 × 512 |
 | `play/feature-graphic.png` | Vorstellungsgrafik 1024 × 500 |
 | `play/screenshots/telefon/` | Handy-Screenshots, 2 bis 8, alphabetisch sortiert |
