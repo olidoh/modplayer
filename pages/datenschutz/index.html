@@ -46,7 +46,7 @@ footer a{color:var(--grau)}
 <h3>Verantwortlich</h3>
 
 <div class="adresse">Marc-Oliver Dohrenbusch<br>Zum Steinhof 9<br>47259 Duisburg<br>
-E-Mail: <a href="mailto:mail@oliver-dohrenbusch.de">mail@oliver-dohrenbusch.de</a></div>
+E-Mail: <a class="em" href="#" data-k="116.104.112.115.71.118.115.112.125.108.121.52.107.118.111.121.108.117.105.124.122.106.111.53.107.108">E-Mail-Adresse wird geladen …</a></div>
 
 
 <div class="kurz"><strong>Kurz gesagt</strong><ul>
@@ -111,7 +111,13 @@ E-Mail: <a href="mailto:mail@oliver-dohrenbusch.de">mail@oliver-dohrenbusch.de</
 </main>
 <footer><div class="inner">
 © 2026 Marc-Oliver Dohrenbusch · Quellcode unter der <a href="https://github.com/olidoh/modplayer/blob/main/LICENSE">Apache-Lizenz 2.0</a> ·
-<a href="https://oliver-dohrenbusch.de">oliver-dohrenbusch.de</a> · <a href="mailto:mail@oliver-dohrenbusch.de">Kontakt</a>
+<a href="https://oliver-dohrenbusch.de">oliver-dohrenbusch.de</a> · <a class="em" href="#" data-k="116.104.112.115.71.118.115.112.125.108.121.52.107.118.111.121.108.117.105.124.122.106.111.53.107.108" data-t="Kontakt">Kontakt</a>
 </div></footer>
+<script>
+document.querySelectorAll('a.em').forEach(function(e){
+ var a=e.getAttribute('data-k').split('.').map(function(n){return String.fromCharCode(n-7)}).join('');
+ e.setAttribute('href','mai'+'lto:'+a); e.textContent=e.getAttribute('data-t')||a;});
+</script>
+<noscript><p style="max-width:780px;margin:0 auto;padding:0 20px 20px">Die E-Mail-Adresse wird zum Schutz vor Spam erst mit aktiviertem JavaScript angezeigt. Alternativ erreichen Sie mich über die oben genannte Postanschrift.</p></noscript>
 </body>
 </html>
