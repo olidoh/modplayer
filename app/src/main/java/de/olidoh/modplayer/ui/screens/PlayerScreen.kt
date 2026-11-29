@@ -1,6 +1,8 @@
 package de.olidoh.modplayer.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -50,38 +52,10 @@ fun PlayerScreen(onClose: () -> Unit) {
     // Wischen: nach links = nächster Titel, nach rechts = vorheriger
     var dragX by remember { mutableFloatStateOf(0f) }
     val threshold = with(LocalDensity.current) { 90.dp.toPx() }
-    Column(
-        Modifier
-            .fillMaxSize()
-            .statusBarsPadding()
-            .pointerInput(state.isRadio) {
-                if (state.isRadio) return@pointerInput
-                detectHorizontalDragGestures(
-                    onDragEnd = {
-                        when {
-                            dragX <= -threshold -> c.player.next()
-                            dragX >= threshold -> c.player.previous()
-                        }
-                        dragX = 0f
-                    },
-                    onDragCancel = { dragX = 0f },
-                    onHorizontalDrag = { change, amount ->
-                        change.consume()
-                        dragX += amount
-                    },
-                )
-            }
-            .padding(24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Row(Modifier.fillMaxWidth()) {
-            IconButton(onClick = onClose) { Icon(Icons.Filled.KeyboardArrowDown, "Schließen") }
-        }
-        Spacer(Modifier.weight(0.5f))
+
+    val artwork: @Composable (Modifier) -> Unit = { modifier ->
         Box(
-            Modifier
-                .fillMaxWidth(0.8f)
-                .aspectRatio(1f)
+            modifier
                 .graphicsLayer {
                     translationX = dragX * 0.6f
                     alpha = 1f - (kotlin.math.abs(dragX) / (threshold * 4)).coerceAtMost(0.5f)
@@ -102,7 +76,9 @@ fun PlayerScreen(onClose: () -> Unit) {
                 }
             }
         }
-        Spacer(Modifier.height(32.dp))
+    }
+
+    val details: @Composable ColumnScope.() -> Unit = {
         Text(
             state.title, style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center,
             maxLines = 2, overflow = TextOverflow.Ellipsis,
@@ -190,7 +166,64 @@ fun PlayerScreen(onClose: () -> Unit) {
             }
             if (playlistDialog) PlaylistMembershipDialog(id, state.title, onDismiss = { playlistDialog = false })
         }
-        Spacer(Modifier.weight(1f))
+    }
+
+    BoxWithConstraints(
+        Modifier
+            .fillMaxSize()
+            .statusBarsPadding()
+            .pointerInput(state.isRadio) {
+                if (state.isRadio) return@pointerInput
+                detectHorizontalDragGestures(
+                    onDragEnd = {
+                        when {
+                            dragX <= -threshold -> c.player.next()
+                            dragX >= threshold -> c.player.previous()
+                        }
+                        dragX = 0f
+                    },
+                    onDragCancel = { dragX = 0f },
+                    onHorizontalDrag = { change, amount ->
+                        change.consume()
+                        dragX += amount
+                    },
+                )
+            },
+    ) {
+        if (maxWidth > maxHeight) {
+            // Querformat (Tablet, gedrehtes Handy): Cover links, Infos und Steuerung rechts
+            Row(Modifier.fillMaxSize().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.fillMaxHeight().widthIn(max = maxWidth * 0.5f)) {
+                    IconButton(onClick = onClose) { Icon(Icons.Filled.KeyboardArrowDown, "Schließen") }
+                    Box(Modifier.weight(1f).padding(8.dp), contentAlignment = Alignment.Center) {
+                        artwork(Modifier.aspectRatio(1f, matchHeightConstraintsFirst = true))
+                    }
+                }
+                Spacer(Modifier.width(24.dp))
+                Column(
+                    Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    details()
+                }
+            }
+        } else {
+            Column(
+                Modifier.fillMaxSize().padding(24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Row(Modifier.fillMaxWidth()) {
+                    IconButton(onClick = onClose) { Icon(Icons.Filled.KeyboardArrowDown, "Schließen") }
+                }
+                Spacer(Modifier.weight(0.5f))
+                // Cover höchstens 45 % der Höhe, damit die Steuerung immer Platz hat
+                artwork(Modifier.widthIn(max = maxHeight * 0.45f).fillMaxWidth(0.8f).aspectRatio(1f))
+                Spacer(Modifier.height(32.dp))
+                details()
+                Spacer(Modifier.weight(1f))
+            }
+        }
     }
 }
 
