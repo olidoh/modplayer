@@ -190,10 +190,12 @@ fun PlayerScreen(onClose: () -> Unit) {
                 )
             },
     ) {
-        if (maxWidth > maxHeight) {
+        val w = maxWidth
+        val h = maxHeight
+        if (w > h) {
             // Querformat (Tablet, gedrehtes Handy): Cover links, Infos und Steuerung rechts
             Row(Modifier.fillMaxSize().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.fillMaxHeight().widthIn(max = maxWidth * 0.5f)) {
+                Column(Modifier.fillMaxHeight().widthIn(max = w * 0.5f)) {
                     IconButton(onClick = onClose) { Icon(Icons.Filled.KeyboardArrowDown, "Schließen") }
                     Box(Modifier.weight(1f).padding(8.dp), contentAlignment = Alignment.Center) {
                         artwork(Modifier.aspectRatio(1f, matchHeightConstraintsFirst = true))
@@ -218,7 +220,7 @@ fun PlayerScreen(onClose: () -> Unit) {
                 }
                 Spacer(Modifier.weight(0.5f))
                 // Cover höchstens 45 % der Höhe, damit die Steuerung immer Platz hat
-                artwork(Modifier.widthIn(max = maxHeight * 0.45f).fillMaxWidth(0.8f).aspectRatio(1f))
+                artwork(Modifier.widthIn(max = h * 0.45f).fillMaxWidth(0.8f).aspectRatio(1f))
                 Spacer(Modifier.height(32.dp))
                 details()
                 Spacer(Modifier.weight(1f))
