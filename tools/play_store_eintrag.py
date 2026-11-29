@@ -102,10 +102,10 @@ def main():
             alt = {}
         print(f"\nBisher bei Google Play ({SPRACHE}): Titel '{alt.get('title', '')}', "
               f"Kurz {len(alt.get('shortDescription', ''))} Zeichen, Beschreibung {len(alt.get('fullDescription', ''))} Zeichen")
-        try:
-            print("Standardsprache:", edits.details().get(packageName=a.package, editId=edit_id).execute().get("defaultLanguage"))
-        except HttpError as e:
-            print(f"Standardsprache nicht lesbar: {e.status_code}")
+        standard = edits.details().get(packageName=a.package, editId=edit_id).execute().get("defaultLanguage")
+        sprachen = [l.get("language") for l in
+                    edits.listings().list(packageName=a.package, editId=edit_id).execute().get("listings", [])]
+        print(f"Standardsprache: {standard}, vorhandene Eintraege: {', '.join(sprachen) or 'keine'}")
         for typ, _ in bilder:
             try:
                 n = len(edits.images().list(packageName=a.package, editId=edit_id, language=SPRACHE,
@@ -126,6 +126,9 @@ def main():
             "fullDescription": texte["beschreibung.txt"],
         }).execute()
         print("Texte gesetzt")
+        if standard != SPRACHE:
+            edits.details().patch(packageName=a.package, editId=edit_id, body={"defaultLanguage": SPRACHE}).execute()
+            print(f"Standardsprache von {standard} auf {SPRACHE} umgestellt")
         for typ, dateien in bilder:
             edits.images().deleteall(packageName=a.package, editId=edit_id, language=SPRACHE, imageType=typ).execute()
             for d in dateien:
