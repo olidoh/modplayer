@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Anleitung – modplayer</title>
+<meta name="description" content="Anleitung für die App modplayer">
+<style>
+:root{--akzent:#960019;--akzent-hell:#f7e6e9;--text:#1f1f1f;--grau:#5f5f5f;--linie:#e3e3e3;--flaeche:#fafafa}
+@media (prefers-color-scheme:dark){:root{--akzent:#e06a7d;--akzent-hell:#3a1a20;--text:#ececec;--grau:#b0b0b0;--linie:#383838;--flaeche:#1b1b1b}body{background:#121212}}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-size:17px;line-height:1.6;color:var(--text)}
+header{background:var(--akzent);color:#fff;padding:28px 0 22px}
+header .inner,footer .inner{padding:0 20px}
+header .inner,main,footer .inner{max-width:780px;margin:0 auto}
+header h1{margin:0;font-size:1.9rem;line-height:1.2}
+header p{margin:6px 0 0;opacity:.92}
+nav{margin-top:16px;display:flex;gap:8px;flex-wrap:wrap}
+nav a{color:#fff;text-decoration:none;padding:6px 14px;border:1px solid rgba(255,255,255,.55);border-radius:999px;font-size:.95rem}
+nav a.aktiv{background:#fff;color:#960019;border-color:#fff}
+main{padding:8px 20px 40px}
+h2{font-size:1.3rem;margin:34px 0 8px;color:var(--akzent)}
+h3{font-size:1.05rem;margin:22px 0 4px}
+a{color:var(--akzent)}
+ul,ol{padding-left:1.3em}
+li{margin:4px 0}
+.kurz{background:var(--akzent-hell);border-left:4px solid var(--akzent);padding:14px 18px;border-radius:6px;margin:22px 0}
+.kurz ul{margin:6px 0 0}
+table{border-collapse:collapse;width:100%;margin:10px 0;font-size:.95rem}
+th,td{text-align:left;vertical-align:top;padding:8px 10px;border-bottom:1px solid var(--linie)}
+th{background:var(--flaeche)}
+code{font-size:.9em;background:var(--flaeche);padding:1px 5px;border-radius:4px;border:1px solid var(--linie)}
+.adresse{background:var(--flaeche);border:1px solid var(--linie);border-radius:6px;padding:12px 16px}
+footer{border-top:1px solid var(--linie);color:var(--grau);font-size:.9rem;padding:18px 0 30px}
+footer a{color:var(--grau)}
+</style>
+</head>
+<body>
+<header><div class="inner">
+<h1>modplayer</h1>
+<p>Musikplayer für Ihre Musik auf OneDrive – mit Playlists, Offline-Modus und Internetradio</p>
+<nav><a href="" class="aktiv">Anleitung</a><a href="datenschutz/">Datenschutz</a><a href="https://github.com/olidoh/modplayer">Quellcode auf GitHub</a></nav>
+</div></header>
+<main>
+
+<p>modplayer spielt die Musik ab, die in Ihrem eigenen OneDrive liegt, und dazu Internetradio. Es gibt kein Abo und kein eigenes Konto – Sie melden sich nur mit Ihrem Microsoft-Konto an.</p>
+
+<h2>Erste Schritte</h2>
+<ol>
+<li>App öffnen und <strong>Mit Microsoft anmelden</strong> tippen. Es öffnet sich die Anmeldeseite von Microsoft; dort melden Sie sich mit Ihrem privaten oder dienstlichen Microsoft-Konto an und erlauben den Lesezugriff auf Ihre Dateien.</li>
+<li>Den <strong>Ordner wählen</strong>, in dem Ihre Musik liegt. modplayer liest die Titel ein (Titel, Interpret und Album kommen aus den OneDrive-Angaben).</li>
+<li>Benachrichtigungen erlauben, damit die Wiedergabe im Hintergrund weiterläuft und sich über Sperrbildschirm und Benachrichtigung steuern lässt.</li>
+</ol>
+
+<h2>Bibliothek und Wiedergabe</h2>
+<ul>
+<li>Unter <strong>Titel, Interpreten und Alben</strong> finden Sie Ihre Musik; über die Suche geht es schneller. Zufallswiedergabe ist überall möglich.</li>
+<li>Die Steuerung klappt auch über Bluetooth-Kopfhörer, die Benachrichtigung und den Sperrbildschirm.</li>
+</ul>
+
+<h2>Playlists und „Mag ich“</h2>
+<ul>
+<li>Playlists erscheinen als <strong>Kacheln</strong> auf dem Startbildschirm der App.</li>
+<li>Tippen Sie bei einem Titel auf das <strong>Herz</strong>, landet er in der automatischen Playlist „Mag ich“. Erneutes Tippen entfernt ihn wieder. In einer Playlist entfernen Sie Titel auch per <strong>Wischen nach links</strong> – mit „Rückgängig“.</li>
+</ul>
+
+<h2>Offline hören</h2>
+<p>Jede Playlist hat den Schalter <strong>„Offline verfügbar“</strong>. Ist er an, lädt modplayer alle Titel der Playlist aufs Gerät – auf Wunsch nur im WLAN. Schalten Sie ihn aus oder entfernen Sie einen Titel, wird der Speicher wieder freigegeben.</p>
+
+<h2>Internetradio</h2>
+<ol>
+<li>Sender über die Suche finden (Verzeichnis radio-browser.info) oder eine eigene Stream-Adresse eintragen.</li>
+<li>Den Sender als <strong>Kachel</strong> ablegen. Ein Tipp startet oder pausiert ihn, langes Drücken benennt ihn um oder entfernt ihn.</li>
+<li>Schickt der Sender den aktuellen Songtitel mit, wird er angezeigt.</li>
+</ol>
+
+<h2>Abmelden</h2>
+<p>In den Einstellungen können Sie sich von Microsoft abmelden. Den Zugriff der App auf Ihr Konto können Sie außerdem jederzeit unter <a href="https://account.live.com/consent/Manage">account.live.com/consent/Manage</a> (privates Konto) bzw. in den Kontoeinstellungen Ihrer Organisation widerrufen.</p>
+
+</main>
+<footer><div class="inner">
+© 2026 Marc-Oliver Dohrenbusch · Quellcode unter der <a href="https://github.com/olidoh/modplayer/blob/main/LICENSE">Apache-Lizenz 2.0</a> ·
+<a href="https://oliver-dohrenbusch.de">oliver-dohrenbusch.de</a> · <a href="mailto:mail@oliver-dohrenbusch.de">Kontakt</a>
+</div></footer>
+</body>
+</html>
