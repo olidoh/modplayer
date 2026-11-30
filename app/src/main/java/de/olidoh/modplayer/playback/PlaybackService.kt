@@ -255,12 +255,27 @@ class PlaybackService : MediaSessionService() {
 
     /** Merkt sich die Warteschlange (nur Titel), damit Wiedergabe nach Neustart fortgesetzt werden kann. */
     private fun saveQueue(player: Player) {
+        val current = player.currentMediaItem
+        if (current != null && current.mediaId.startsWith(RADIO_PREFIX)) {
+            // Radiosender merken, damit Play (Widget, Kopfhörer) nach dem Stoppen wieder diesen Sender startet
+            val md = current.mediaMetadata
+            val url = (current.requestMetadata.mediaUri ?: current.localConfiguration?.uri)?.toString() ?: return
+            prefs.edit()
+                .putString(KEY_MODE, MODE_RADIO)
+                .putString(KEY_RADIO_ID, current.mediaId)
+                .putString(KEY_RADIO_URL, url)
+                .putString(KEY_RADIO_NAME, md.station?.toString() ?: md.title?.toString().orEmpty())
+                .putString(KEY_RADIO_LOGO, md.artworkUri?.toString())
+                .apply()
+            return
+        }
         val ids = (0 until player.mediaItemCount)
             .map { player.getMediaItemAt(it).mediaId }
             .filter { it.startsWith(TRACK_PREFIX) }
             .map { it.removePrefix(TRACK_PREFIX) }
         if (ids.isEmpty()) return
         prefs.edit()
+            .putString(KEY_MODE, MODE_TRACKS)
             .putString(KEY_IDS, ids.joinToString("\n"))
             .putInt(KEY_INDEX, player.currentMediaItemIndex)
             .putLong(KEY_POS, player.currentPosition)
@@ -269,6 +284,27 @@ class PlaybackService : MediaSessionService() {
 
     private suspend fun loadSavedQueue(): MediaSession.MediaItemsWithStartPosition {
         val c = applicationContext.container
+        if (prefs.getString(KEY_MODE, null) == MODE_RADIO) {
+            val url = prefs.getString(KEY_RADIO_URL, null)
+            if (url != null) {
+                val name = prefs.getString(KEY_RADIO_NAME, null).orEmpty()
+                val item = MediaItem.Builder()
+                    .setMediaId(prefs.getString(KEY_RADIO_ID, null) ?: RADIO_PREFIX)
+                    .setUri(url)
+                    .setRequestMetadata(MediaItem.RequestMetadata.Builder().setMediaUri(Uri.parse(url)).build())
+                    .setMediaMetadata(
+                        androidx.media3.common.MediaMetadata.Builder()
+                            .setTitle(name)
+                            .setStation(name)
+                            .setArtworkUri(prefs.getString(KEY_RADIO_LOGO, null)?.let(Uri::parse))
+                            .setMediaType(androidx.media3.common.MediaMetadata.MEDIA_TYPE_RADIO_STATION)
+                            .setIsPlayable(true)
+                            .build()
+                    )
+                    .build()
+                return MediaSession.MediaItemsWithStartPosition(listOf(item), 0, C.TIME_UNSET)
+            }
+        }
         var ids = prefs.getString(KEY_IDS, null)?.split("\n")?.filter { it.isNotBlank() }.orEmpty()
         var index = prefs.getInt(KEY_INDEX, 0)
         var pos = prefs.getLong(KEY_POS, 0)
@@ -306,6 +342,13 @@ class PlaybackService : MediaSessionService() {
         private const val KEY_IDS = "ids"
         private const val KEY_INDEX = "index"
         private const val KEY_POS = "pos"
+        private const val KEY_MODE = "mode"
+        private const val MODE_RADIO = "radio"
+        private const val MODE_TRACKS = "tracks"
+        private const val KEY_RADIO_ID = "radio_id"
+        private const val KEY_RADIO_URL = "radio_url"
+        private const val KEY_RADIO_NAME = "radio_name"
+        private const val KEY_RADIO_LOGO = "radio_logo"
         fun trackUri(id: String): Uri = Uri.parse("$SCHEME://item/$id")
     }
 }
