@@ -17,12 +17,12 @@ fun prop(name: String): String? =
 
 android {
     namespace = "de.olidoh.modplayer"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "de.olidoh.modplayer"
         minSdk = 26
-        targetSdk = 35
+        targetSdk = 36
         versionCode = prop("VERSION_CODE")?.toIntOrNull() ?: 1
         versionName = "0.1.${prop("VERSION_CODE") ?: "0"}"
         manifestPlaceholders["appAuthRedirectScheme"] = "de.olidoh.modplayer"
