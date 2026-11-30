@@ -218,6 +218,10 @@ interface MusicDao {
     @Query("SELECT * FROM radio_stations ORDER BY position, name COLLATE NOCASE")
     fun observeStations(): Flow<List<RadioStation>>
 
+    /** Sender in der Reihenfolge wie auf dem Startbildschirm (für „Nächster Sender“ im Widget). */
+    @Query("SELECT * FROM radio_stations ORDER BY position, name COLLATE NOCASE")
+    suspend fun stationsOrdered(): List<RadioStation>
+
     @Insert
     suspend fun insertStation(s: RadioStation): Long
 

@@ -21,6 +21,8 @@ import de.olidoh.modplayer.MainActivity
 import de.olidoh.modplayer.R
 import de.olidoh.modplayer.container
 import de.olidoh.modplayer.playback.PlaybackService
+import de.olidoh.modplayer.playback.RADIO_PREFIX
+import de.olidoh.modplayer.playback.toMediaItem
 import kotlinx.coroutines.launch
 import java.io.File
 
@@ -54,8 +56,15 @@ class PlayerWidget : AppWidgetProvider() {
                 val token = SessionToken(app, ComponentName(app, PlaybackService::class.java))
                 val future = MediaController.Builder(app, token).buildAsync()
                 future.addListener({
+                    var handedOff = false
                     try {
                         val c = future.get()
+                        if (intent.action == ACTION_NEXT && c.currentMediaItem?.mediaId?.startsWith(RADIO_PREFIX) == true) {
+                            // Radio: zum nächsten gespeicherten Sender, nach dem letzten wieder zum ersten
+                            handedOff = true
+                            nextStation(app, c, pending)
+                            return@addListener
+                        }
                         when (intent.action) {
                             ACTION_PLAY_PAUSE -> when {
                                 c.isPlaying -> c.pause()
@@ -78,11 +87,35 @@ class PlayerWidget : AppWidgetProvider() {
                     } catch (_: Exception) {
                         if (intent.action == ACTION_PLAY_PAUSE) resumeViaMediaButton(app)
                     } finally {
-                        pending.finish()
+                        if (!handedOff) pending.finish()
                     }
                 }, ContextCompat.getMainExecutor(app))
             }
             else -> super.onReceive(context, intent)
+        }
+    }
+
+    private fun nextStation(app: Context, c: MediaController, pending: android.content.BroadcastReceiver.PendingResult) {
+        val container = app.container
+        container.scope.launch {
+            val stations = runCatching { container.dao.stationsOrdered() }.getOrDefault(emptyList())
+            ContextCompat.getMainExecutor(app).execute {
+                try {
+                    if (stations.isNotEmpty()) {
+                        val current = c.currentMediaItem?.mediaId?.removePrefix(RADIO_PREFIX)?.toLongOrNull()
+                        val index = stations.indexOfFirst { it.id == current } // -1 (unbekannt) → erster Sender
+                        val next = stations[(index + 1) % stations.size]
+                        c.shuffleModeEnabled = false
+                        c.setMediaItem(next.toMediaItem())
+                        c.prepare()
+                        c.play()
+                    }
+                } catch (_: Exception) {
+                } finally {
+                    c.release()
+                    pending.finish()
+                }
+            }
         }
     }
 
@@ -195,10 +228,11 @@ class PlayerWidget : AppWidgetProvider() {
             views.setInt(R.id.widget_shuffle, "setColorFilter", if (p.getBoolean(KEY_SHUFFLE, false)) accent else off)
             listOf(R.id.widget_prev, R.id.widget_play, R.id.widget_next).forEach { views.setInt(it, "setColorFilter", normal) }
             views.setInt(R.id.widget_like, "setColorFilter", accent)
-            // Beim Radio gibt es kein Weiter/Zurück/Zufall/Wiederholen
+            // Beim Radio nur Play/Pause und „Nächster Sender“
             val trackControls = if (p.getBoolean(KEY_RADIO, false)) View.GONE else View.VISIBLE
-            listOf(R.id.widget_repeat, R.id.widget_prev, R.id.widget_next, R.id.widget_shuffle)
+            listOf(R.id.widget_repeat, R.id.widget_prev, R.id.widget_shuffle)
                 .forEach { views.setViewVisibility(it, trackControls) }
+            views.setViewVisibility(R.id.widget_next, View.VISIBLE)
 
             val bitmap = p.getString(KEY_COVER, null)?.let { path -> runCatching { loadSquare(path) }.getOrNull() }
             if (bitmap != null) views.setImageViewBitmap(R.id.widget_cover, bitmap)

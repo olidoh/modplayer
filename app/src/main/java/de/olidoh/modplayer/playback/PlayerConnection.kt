@@ -115,20 +115,7 @@ class PlayerConnection(private val context: Context) {
     }
 
     fun playStation(station: RadioStation) {
-        val item = MediaItem.Builder()
-            .setMediaId(RADIO_PREFIX + station.id)
-            .setUri(station.streamUrl)
-            .setRequestMetadata(MediaItem.RequestMetadata.Builder().setMediaUri(Uri.parse(station.streamUrl)).build())
-            .setMediaMetadata(
-                MediaMetadata.Builder()
-                    .setTitle(station.name)
-                    .setStation(station.name)
-                    .setArtworkUri(station.favicon.takeIf { it.isNotBlank() }?.let(Uri::parse))
-                    .setMediaType(MediaMetadata.MEDIA_TYPE_RADIO_STATION)
-                    .setIsPlayable(true)
-                    .build()
-            )
-            .build()
+        val item = station.toMediaItem()
         withController { c ->
             c.shuffleModeEnabled = false
             c.setMediaItem(item)
@@ -181,3 +168,19 @@ fun Track.toMediaItem(coverFile: java.io.File? = null): MediaItem {
         )
         .build()
 }
+
+/** Ein Radiosender als abspielbares Element (gemeinsam für App und Widget). */
+fun RadioStation.toMediaItem(): MediaItem = MediaItem.Builder()
+    .setMediaId(RADIO_PREFIX + id)
+    .setUri(streamUrl)
+    .setRequestMetadata(MediaItem.RequestMetadata.Builder().setMediaUri(Uri.parse(streamUrl)).build())
+    .setMediaMetadata(
+        MediaMetadata.Builder()
+            .setTitle(name)
+            .setStation(name)
+            .setArtworkUri(favicon.takeIf { it.isNotBlank() }?.let(Uri::parse))
+            .setMediaType(MediaMetadata.MEDIA_TYPE_RADIO_STATION)
+            .setIsPlayable(true)
+            .build()
+    )
+    .build()
