@@ -80,7 +80,29 @@ class PlaybackService : MediaSessionService() {
         attachListeners(player)
         handler.postDelayed(playCounter, 5_000)
 
-        session = MediaSession.Builder(this, player)
+        // Beim Radio: „Weiter“ (Kopfhörer, Benachrichtigung, Auto) springt zum nächsten gespeicherten Sender
+        val sessionPlayer = object : androidx.media3.common.ForwardingPlayer(player) {
+            private fun radio() = player.currentMediaItem?.mediaId?.startsWith(RADIO_PREFIX) == true
+
+            override fun getAvailableCommands(): Player.Commands {
+                val base = super.getAvailableCommands()
+                return if (radio()) base.buildUpon()
+                    .add(Player.COMMAND_SEEK_TO_NEXT).add(Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM).build()
+                else base
+            }
+
+            override fun isCommandAvailable(command: Int): Boolean =
+                (radio() && (command == Player.COMMAND_SEEK_TO_NEXT || command == Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM)) ||
+                    super.isCommandAvailable(command)
+
+            override fun hasNextMediaItem(): Boolean = radio() || super.hasNextMediaItem()
+
+            override fun seekToNext() { if (radio()) nextStation(player) else super.seekToNext() }
+
+            override fun seekToNextMediaItem() { if (radio()) nextStation(player) else super.seekToNextMediaItem() }
+        }
+
+        session = MediaSession.Builder(this, sessionPlayer)
             .setSessionActivity(openApp)
             .setCallback(object : MediaSession.Callback {
                 // Der Controller überträgt keine URIs; wir setzen sie aus den Request-Metadaten.
@@ -195,6 +217,24 @@ class PlaybackService : MediaSessionService() {
             .build()
         // Gleiche Stream-URL: der Player tauscht nur die Anzeige, die Wiedergabe läuft ohne Unterbrechung weiter
         runCatching { player.replaceMediaItem(player.currentMediaItemIndex, item.buildUpon().setMediaMetadata(updated).build()) }
+    }
+
+    /** Nächster gespeicherter Sender in der Reihenfolge des Startbildschirms, nach dem letzten wieder der erste. */
+    private fun nextStation(player: Player) {
+        val c = applicationContext.container
+        val currentId = player.currentMediaItem?.mediaId?.removePrefix(RADIO_PREFIX)?.toLongOrNull()
+        c.scope.launch {
+            val stations = runCatching { c.dao.stationsOrdered() }.getOrDefault(emptyList())
+            if (stations.isEmpty()) return@launch
+            val index = stations.indexOfFirst { it.id == currentId } // -1 (nicht gespeichert) → erster Sender
+            val next = stations[(index + 1) % stations.size]
+            handler.post {
+                player.shuffleModeEnabled = false
+                player.setMediaItem(next.toMediaItem())
+                player.prepare()
+                player.play()
+            }
+        }
     }
 
     private var reconnectDelay = 2_000L
