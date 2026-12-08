@@ -213,7 +213,9 @@ fun PlaylistScreen(id: Long, onBack: () -> Unit) {
 
 /** Wiederholen: 1× aktueller Titel, 2× ganze Liste, 3× aus. */
 @Composable
-private fun RepeatButton(mode: Int, onClick: () -> Unit) {
+fun RepeatButton(repeatMode: Int, allowAll: Boolean = true, onClick: () -> Unit) {
+    // Ohne „alle wiederholen“ zählt dieser Zustand hier als aus
+    val mode = if (!allowAll && repeatMode == androidx.media3.common.Player.REPEAT_MODE_ALL) androidx.media3.common.Player.REPEAT_MODE_OFF else repeatMode
     val (icon, label) = when (mode) {
         androidx.media3.common.Player.REPEAT_MODE_ONE -> Icons.Filled.RepeatOne to "Titel wiederholen"
         androidx.media3.common.Player.REPEAT_MODE_ALL -> Icons.Filled.Repeat to "Playlist wiederholen"

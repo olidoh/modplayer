@@ -129,6 +129,8 @@ fun TrackList(tracks: List<Track>, showShuffle: Boolean = false, header: (@Compo
                         Icon(Icons.Filled.PlayArrow, null); Spacer(Modifier.width(6.dp)); Text("Alle abspielen")
                     }
                     ShuffleToggle(tracks)
+                    // Hier nur „Titel wiederholen“ an/aus (ganze Liste wiederholen wird nicht gebraucht)
+                    RepeatButton(player.repeatMode, allowAll = false) { c.player.toggleRepeatOne() }
                     Text("${tracks.size} Titel", style = MaterialTheme.typography.bodySmall)
                 }
             }
@@ -187,9 +189,11 @@ fun EmptyHint(text: String) {
 fun ShuffleToggle(tracks: List<Track>, enabled: Boolean = true, source: Long = 0) {
     val c = LocalContext.current.container
     val player by c.player.state.collectAsStateWithLifecycle()
-    val on = player.shuffle && player.mediaId != null && !player.isRadio
+    val on = player.shuffle && player.isPlaying && !player.isRadio
+    // Läuft nichts (oder nur pausiert/Radio): sofort ein zufälliges Lied dieser Liste starten, Zufall bleibt an.
+    // Läuft schon Musik: nur umschalten, der aktuelle Titel spielt weiter, danach geht es zufällig weiter.
     val onClick = {
-        if (player.mediaId == null || player.isRadio) c.player.playTracks(tracks, shuffle = true, source = source)
+        if (!player.isPlaying || player.isRadio) c.player.playTracks(tracks, shuffle = true, source = source)
         else c.player.toggleShuffle()
     }
     if (on) {
