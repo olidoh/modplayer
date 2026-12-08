@@ -89,10 +89,10 @@ fun PlaylistScreen(id: Long, onBack: () -> Unit) {
             item {
                 Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(onClick = { c.player.playTracks(tracks) }, enabled = tracks.isNotEmpty()) {
+                        Button(onClick = { c.player.playTracks(tracks, source = id) }, enabled = tracks.isNotEmpty()) {
                             Icon(Icons.Filled.PlayArrow, null); Spacer(Modifier.width(6.dp)); Text("Abspielen")
                         }
-                        ShuffleToggle(tracks, enabled = tracks.isNotEmpty())
+                        ShuffleToggle(tracks, enabled = tracks.isNotEmpty(), source = id)
                         RepeatButton(player.repeatMode) { c.player.cycleRepeat() }
                     }
                     Spacer(Modifier.height(8.dp))
@@ -167,7 +167,7 @@ fun PlaylistScreen(id: Long, onBack: () -> Unit) {
                             track = t,
                             liked = t.id in liked,
                             playing = player.trackId == t.id,
-                            onClick = { c.player.playTracks(tracks, index) },
+                            onClick = { c.player.playTracks(tracks, index, source = id) },
                             onToggleLike = {
                                 if (isLiked) remove(t)
                                 else scope.launch { c.repo.setLiked(t.id, t.id !in liked) }

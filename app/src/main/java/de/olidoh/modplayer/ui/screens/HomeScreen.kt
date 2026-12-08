@@ -97,11 +97,12 @@ fun HomeScreen(nav: NavController) {
         item(key = "all-tracks") {
             Tile(
                 title = "Ganze Bibliothek",
-                subtitle = "$trackCount Titel · Zufall",
-                icon = Icons.Filled.Shuffle,
+                subtitle = "$trackCount Titel",
+                icon = Icons.Filled.LibraryMusic,
                 color = MaterialTheme.colorScheme.secondary,
-                onClick = { scope.launch { c.player.playTracks(c.repo.tracks.first(), shuffle = true) } },
-                onLongClick = { scope.launch { c.player.playTracks(c.repo.tracks.first()) } },
+                // Öffnet die ganze Bibliothek als Titelliste, wie eine Playlist; lange drücken spielt gleich zufällig
+                onClick = { nav.navigate(Routes.tracks("all", "Ganze Bibliothek")) },
+                onLongClick = { scope.launch { c.player.playTracks(c.repo.tracks.first(), shuffle = true) } },
             )
         }
         item(key = "add-playlist") { AddTile("Neue Playlist") { newPlaylist = true } }

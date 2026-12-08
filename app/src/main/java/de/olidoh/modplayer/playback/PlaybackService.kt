@@ -145,6 +145,8 @@ class PlaybackService : MediaSessionService() {
     /** Wie lange der aktuelle Titel tatsächlich lief (für „nur kurz angehört“) */
     private var heardMediaId: String? = null
     private var heardMs = 0L
+    /** Nur Titel, die gerade aus „Mag ich Deluxe“ laufen, können dort rausfliegen */
+    private var heardFromTop = false
     /** Titel, der von vorn gestartet und seitdem nicht gespult wurde */
     private var cleanStartMediaId: String? = null
     private val playCounter = object : Runnable {
@@ -174,16 +176,17 @@ class PlaybackService : MediaSessionService() {
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                 radioActive = mediaItem?.mediaId?.startsWith(RADIO_PREFIX) == true
                 reconnectDelay = 2_000L
-                // Vorherigen Titel nach weniger als 30 Sekunden von Hand verlassen (Weiter, Zurück, anderer Titel):
-                // aus „Mag ich Deluxe“ nehmen. Natürliches Ende (AUTO) und Wiederholung zählen nicht.
+                // Läuft gerade „Mag ich Deluxe“ und wurde der Titel nach weniger als 30 Sekunden von Hand verlassen
+                // (Weiter, Zurück, anderer Titel): aus „Mag ich Deluxe“ nehmen. Natürliches Ende (AUTO) und Wiederholung zählen nicht.
                 val prev = heardMediaId
-                if (prev != null && prev != mediaItem?.mediaId && heardMs < SKIP_DROP_MS &&
+                if (prev != null && heardFromTop && prev != mediaItem?.mediaId && heardMs < SKIP_DROP_MS &&
                     reason != Player.MEDIA_ITEM_TRANSITION_REASON_AUTO && prev.startsWith(TRACK_PREFIX)
                 ) {
                     val id = prev.removePrefix(TRACK_PREFIX)
                     c.scope.launch { runCatching { c.repo.dropFromTopIfListed(id) } }
                 }
                 heardMediaId = mediaItem?.mediaId
+                heardFromTop = mediaItem?.mediaMetadata?.extras?.getLong(EXTRA_SOURCE) == AppDatabase.TOP_ID
                 heardMs = 0
             }
 

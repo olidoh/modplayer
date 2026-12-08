@@ -39,6 +39,8 @@ data class PlayerUiState(
 const val TRACK_PREFIX = "track:"
 const val RADIO_PREFIX = "radio:"
 const val EXTRA_PARENT = "parentId"
+/** Playlist, aus der ein Titel gestartet wurde (0 = Bibliothek o. Ä.) */
+const val EXTRA_SOURCE = "source"
 
 /** Verbindung der Oberfläche zum Wiedergabe-Dienst. */
 class PlayerConnection(private val context: Context) {
@@ -101,10 +103,10 @@ class PlayerConnection(private val context: Context) {
         withController { it.volume = volumeFor(percent) }
     }
 
-    fun playTracks(tracks: List<Track>, startIndex: Int = 0, shuffle: Boolean = false) {
+    fun playTracks(tracks: List<Track>, startIndex: Int = 0, shuffle: Boolean = false, source: Long = 0) {
         if (tracks.isEmpty()) return
         val covers = context.container.covers
-        val items = tracks.map { it.toMediaItem(covers.cached(Cover(it.id, it.parentId))) }
+        val items = tracks.map { it.toMediaItem(covers.cached(Cover(it.id, it.parentId)), source) }
         withController { c ->
             c.shuffleModeEnabled = shuffle
             val start = if (shuffle) tracks.indices.random() else startIndex.coerceIn(tracks.indices)
@@ -145,7 +147,7 @@ fun volumeFor(percent: Int): Float {
     return x * x
 }
 
-fun Track.toMediaItem(coverFile: java.io.File? = null): MediaItem {
+fun Track.toMediaItem(coverFile: java.io.File? = null, source: Long = 0): MediaItem {
     val uri = PlaybackService.trackUri(id)
     return MediaItem.Builder()
         .setMediaId(TRACK_PREFIX + id)
@@ -163,7 +165,7 @@ fun Track.toMediaItem(coverFile: java.io.File? = null): MediaItem {
                 .setIsPlayable(true)
                 .setIsBrowsable(false)
                 .setArtworkUri(coverFile?.let { Uri.fromFile(it) })
-                .setExtras(android.os.Bundle().apply { putString(EXTRA_PARENT, parentId) })
+                .setExtras(android.os.Bundle().apply { putString(EXTRA_PARENT, parentId); putLong(EXTRA_SOURCE, source) })
                 .build()
         )
         .build()

@@ -151,7 +151,13 @@ fun TrackList(tracks: List<Track>, showShuffle: Boolean = false, header: (@Compo
 @Composable
 fun TracksScreen(kind: String, value: String, onBack: () -> Unit) {
     val c = LocalContext.current.container
-    val flow = remember(kind, value) { if (kind == "artist") c.repo.tracksByArtist(value) else c.repo.tracksByAlbum(value) }
+    val flow = remember(kind, value) {
+        when (kind) {
+            "artist" -> c.repo.tracksByArtist(value)
+            "all" -> c.repo.tracks
+            else -> c.repo.tracksByAlbum(value)
+        }
+    }
     val tracks by flow.collectAsStateWithLifecycle(emptyList())
     val sortValue by c.settings.librarySort.collectAsStateWithLifecycle()
     val sort = TrackSort.of(sortValue)
@@ -178,12 +184,12 @@ fun EmptyHint(text: String) {
  * Läuft noch nichts, startet die Liste gleich zufällig.
  */
 @Composable
-fun ShuffleToggle(tracks: List<Track>, enabled: Boolean = true) {
+fun ShuffleToggle(tracks: List<Track>, enabled: Boolean = true, source: Long = 0) {
     val c = LocalContext.current.container
     val player by c.player.state.collectAsStateWithLifecycle()
     val on = player.shuffle && player.mediaId != null && !player.isRadio
     val onClick = {
-        if (player.mediaId == null || player.isRadio) c.player.playTracks(tracks, shuffle = true)
+        if (player.mediaId == null || player.isRadio) c.player.playTracks(tracks, shuffle = true, source = source)
         else c.player.toggleShuffle()
     }
     if (on) {
