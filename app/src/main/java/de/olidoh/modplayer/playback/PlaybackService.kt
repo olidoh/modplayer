@@ -142,12 +142,16 @@ class PlaybackService : MediaSessionService() {
     // am Stück gelaufen sind (ab Anfang, ohne Spulen). Pausieren unterbricht nicht. ---
     private val handler = Handler(Looper.getMainLooper())
     private var countedMediaId: String? = null
+    /** Wie lange der aktuelle Titel tatsächlich lief (für „nur kurz angehört“) */
+    private var heardMediaId: String? = null
+    private var heardMs = 0L
     /** Titel, der von vorn gestartet und seitdem nicht gespult wurde */
     private var cleanStartMediaId: String? = null
     private val playCounter = object : Runnable {
         override fun run() {
             val player = session?.player ?: return
             val mediaId = player.currentMediaItem?.mediaId
+            if (player.isPlaying && mediaId != null && mediaId == heardMediaId) heardMs += 1_000
             if (player.isPlaying && mediaId != null && mediaId.startsWith(TRACK_PREFIX) &&
                 mediaId != countedMediaId && mediaId == cleanStartMediaId
             ) {
@@ -170,6 +174,17 @@ class PlaybackService : MediaSessionService() {
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                 radioActive = mediaItem?.mediaId?.startsWith(RADIO_PREFIX) == true
                 reconnectDelay = 2_000L
+                // Vorherigen Titel nach weniger als 30 Sekunden von Hand verlassen (Weiter, Zurück, anderer Titel):
+                // aus „Mag ich Deluxe“ nehmen. Natürliches Ende (AUTO) und Wiederholung zählen nicht.
+                val prev = heardMediaId
+                if (prev != null && prev != mediaItem?.mediaId && heardMs < SKIP_DROP_MS &&
+                    reason != Player.MEDIA_ITEM_TRANSITION_REASON_AUTO && prev.startsWith(TRACK_PREFIX)
+                ) {
+                    val id = prev.removePrefix(TRACK_PREFIX)
+                    c.scope.launch { runCatching { c.repo.dropFromTopIfListed(id) } }
+                }
+                heardMediaId = mediaItem?.mediaId
+                heardMs = 0
             }
 
             /** Webradio: Der Sender schickt den laufenden Titel im Stream mit (ICY „StreamTitle“). */
@@ -394,6 +409,8 @@ class PlaybackService : MediaSessionService() {
         const val SCHEME = "onedrive"
         /** „Mag ich Deluxe“: so lange muss ein Titel ab Anfang am Stück laufen */
         private const val COUNT_AFTER_MS = 45_000L
+        /** Kürzer gehört und dann übersprungen: raus aus „Mag ich Deluxe“ */
+        private const val SKIP_DROP_MS = 30_000L
         private const val KEY_IDS = "ids"
         private const val KEY_INDEX = "index"
         private const val KEY_POS = "pos"

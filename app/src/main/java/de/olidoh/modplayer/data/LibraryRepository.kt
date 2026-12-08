@@ -232,11 +232,21 @@ class LibraryRepository(
         refreshTop()
     }
 
-    /** Baut „Mag ich Deluxe“ neu auf: die 50 meistgehörten Titel der letzten 30 Tage. */
+    /**
+     * Titel aus „Mag ich Deluxe“ nur kurz angehört (übersprungen): wieder aus der Liste nehmen.
+     * Dazu werden seine gezählten Wiedergaben verworfen; hört man ihn später wieder richtig, kommt er zurück.
+     */
+    suspend fun dropFromTopIfListed(trackId: String) {
+        if (trackId !in dao.trackIdsOfPlaylist(AppDatabase.TOP_ID)) return
+        dao.deletePlaysOf(trackId)
+        refreshTop()
+    }
+
+    /** Baut „Mag ich Deluxe“ neu auf: die 100 meistgehörten Titel der letzten 30 Tage. */
     suspend fun refreshTop() {
         val since = now - 30L * 24 * 60 * 60 * 1000
         dao.prunePlays(now - 90L * 24 * 60 * 60 * 1000)
-        val ids = dao.topTrackIds(since, 50)
+        val ids = dao.topTrackIds(since, 100)
         if (dao.trackIdsOfPlaylist(AppDatabase.TOP_ID) == ids) return
         dao.clearEntries(AppDatabase.TOP_ID)
         dao.insertEntries(ids.mapIndexed { i, t -> PlaylistEntry(AppDatabase.TOP_ID, t, i + 1L) })

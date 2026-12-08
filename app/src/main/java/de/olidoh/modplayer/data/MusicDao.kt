@@ -214,6 +214,9 @@ interface MusicDao {
     @Query("DELETE FROM plays WHERE playedAt < :before")
     suspend fun prunePlays(before: Long)
 
+    @Query("DELETE FROM plays WHERE trackId = :trackId")
+    suspend fun deletePlaysOf(trackId: String)
+
     // --- Radio ---
     @Query("SELECT * FROM radio_stations ORDER BY position, name COLLATE NOCASE")
     fun observeStations(): Flow<List<RadioStation>>
