@@ -78,7 +78,7 @@ class PlaybackService : MediaSessionService() {
 
         player.volume = volumeFor(c.settings.volume.value)
         attachListeners(player)
-        handler.postDelayed(playCounter, 5_000)
+        handler.postDelayed(playCounter, 1_000)
 
         // Beim Radio: „Weiter“ (Kopfhörer, Benachrichtigung, Auto) springt zum nächsten gespeicherten Sender
         val sessionPlayer = object : androidx.media3.common.ForwardingPlayer(player) {
@@ -138,23 +138,29 @@ class PlaybackService : MediaSessionService() {
 
     private val prefs by lazy { getSharedPreferences("queue", MODE_PRIVATE) }
 
-    // --- Zählen für „Mag ich Deluxe“: ein Titel zählt nach 30 Sekunden oder zur Hälfte ---
+    // --- Zählen für „Mag ich Deluxe“: ein Titel zählt erst, wenn seine ersten 45 Sekunden
+    // am Stück gelaufen sind (ab Anfang, ohne Spulen). Pausieren unterbricht nicht. ---
     private val handler = Handler(Looper.getMainLooper())
     private var countedMediaId: String? = null
+    /** Titel, der von vorn gestartet und seitdem nicht gespult wurde */
+    private var cleanStartMediaId: String? = null
     private val playCounter = object : Runnable {
         override fun run() {
             val player = session?.player ?: return
             val mediaId = player.currentMediaItem?.mediaId
-            if (player.isPlaying && mediaId != null && mediaId.startsWith(TRACK_PREFIX) && mediaId != countedMediaId) {
+            if (player.isPlaying && mediaId != null && mediaId.startsWith(TRACK_PREFIX) &&
+                mediaId != countedMediaId && mediaId == cleanStartMediaId
+            ) {
+                // Sehr kurze Titel (unter 45 s) zählen, wenn sie fast bis zum Ende gelaufen sind
                 val duration = player.duration.takeIf { it > 0 } ?: Long.MAX_VALUE
-                if (player.currentPosition >= minOf(30_000L, duration / 2)) {
+                if (player.currentPosition >= minOf(COUNT_AFTER_MS, duration - 2_000)) {
                     countedMediaId = mediaId
                     val id = mediaId.removePrefix(TRACK_PREFIX)
                     val c = applicationContext.container
                     c.scope.launch { runCatching { c.repo.recordPlay(id) } }
                 }
             }
-            handler.postDelayed(this, 5_000)
+            handler.postDelayed(this, 1_000)
         }
     }
 
@@ -191,9 +197,16 @@ class PlaybackService : MediaSessionService() {
                 if (events.containsAny(Player.EVENT_MEDIA_ITEM_TRANSITION, Player.EVENT_TIMELINE_CHANGED)) {
                     saveQueue(player)
                 }
-                // Wiederholung desselben Titels zählt erneut
-                if (events.contains(Player.EVENT_MEDIA_ITEM_TRANSITION) || events.contains(Player.EVENT_POSITION_DISCONTINUITY) && player.currentPosition < 5_000) {
-                    if (player.currentPosition < 5_000) countedMediaId = null
+                // Neuer Start von vorn (auch Wiederholung desselben Titels) zählt erneut;
+                // Spulen oder Fortsetzen mitten im Titel macht den Durchlauf ungültig
+                if (events.containsAny(Player.EVENT_MEDIA_ITEM_TRANSITION, Player.EVENT_POSITION_DISCONTINUITY)) {
+                    val id = player.currentMediaItem?.mediaId
+                    if (player.currentPosition < 1_500) {
+                        countedMediaId = null
+                        cleanStartMediaId = id
+                    } else if (id != countedMediaId) {
+                        cleanStartMediaId = null
+                    }
                 }
                 if (events.contains(Player.EVENT_IS_PLAYING_CHANGED) && !player.isPlaying) {
                     prefs.edit().putLong(KEY_POS, player.currentPosition).apply()
@@ -379,6 +392,8 @@ class PlaybackService : MediaSessionService() {
 
     companion object {
         const val SCHEME = "onedrive"
+        /** „Mag ich Deluxe“: so lange muss ein Titel ab Anfang am Stück laufen */
+        private const val COUNT_AFTER_MS = 45_000L
         private const val KEY_IDS = "ids"
         private const val KEY_INDEX = "index"
         private const val KEY_POS = "pos"

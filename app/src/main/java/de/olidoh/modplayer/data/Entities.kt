@@ -57,7 +57,7 @@ data class Playlist(
     val isTop: Boolean get() = type == PlaylistType.TOP
 }
 
-/** Ein Abspielvorgang (zählt, sobald ein Titel mindestens 30 Sekunden bzw. zur Hälfte lief). */
+/** Ein Abspielvorgang (zählt, sobald die ersten 45 Sekunden eines Titels am Stück liefen). */
 @Entity(
     tableName = "plays",
     indices = [Index("trackId"), Index("playedAt")],
