@@ -73,7 +73,7 @@ fun SettingsScreen(nav: NavController, onSignIn: () -> Unit) {
     }
 
     Column(Modifier.fillMaxSize()) {
-    ModTopBar(title = { Text("Einstellungen") })
+    ModTopBar(title = { Text("Einstellungen") }, actions = { ManualButton() })
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),

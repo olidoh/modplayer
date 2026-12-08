@@ -41,6 +41,7 @@ fun LibraryScreen(nav: NavController) {
                 if (tab == 0 || query.isNotBlank()) {
                     SortButton(sort, "Interpret und Album") { c.settings.setLibrarySort(it.ordinal) }
                 }
+                ManualButton()
             },
         )
         OutlinedTextField(

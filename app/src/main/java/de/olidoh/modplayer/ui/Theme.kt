@@ -5,6 +5,7 @@ package de.olidoh.modplayer.ui
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.automirrored.outlined.HelpOutline
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -124,3 +125,22 @@ private val tileColors = listOf(
 )
 
 fun tileColor(key: String): Color = tileColors[(key.hashCode() and 0x7fffffff) % tileColors.size]
+
+/** Anleitung auf der Projektseite */
+private const val MANUAL_URL = "https://olidoh.github.io/modplayer/"
+
+/** Fragezeichen oben rechts: öffnet die Anleitung im Browser. */
+@Composable
+fun ManualButton() {
+    val ctx = LocalContext.current
+    IconButton(onClick = {
+        runCatching {
+            ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(MANUAL_URL)))
+        }
+    }) {
+        Icon(
+            androidx.compose.material.icons.Icons.AutoMirrored.Outlined.HelpOutline,
+            contentDescription = "Anleitung",
+        )
+    }
+}

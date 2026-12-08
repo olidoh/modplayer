@@ -41,7 +41,7 @@ fun HomeScreen(nav: NavController) {
     var renameStation by remember { mutableStateOf<RadioStation?>(null) }
 
     Column(Modifier.fillMaxSize()) {
-    ModTopBar(title = { Text("modplayer") })
+    ModTopBar(title = { Text("modplayer") }, actions = { ManualButton() })
     LazyVerticalGrid(
         columns = GridCells.Adaptive(140.dp),
         contentPadding = PaddingValues(16.dp),
