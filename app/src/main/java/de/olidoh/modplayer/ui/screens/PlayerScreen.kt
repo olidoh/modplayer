@@ -27,6 +27,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.Player
 import coil.compose.AsyncImage
 import de.olidoh.modplayer.container
+import de.olidoh.modplayer.data.AppDatabase
+import de.olidoh.modplayer.data.PlaylistType
 import de.olidoh.modplayer.onedrive.Cover
 import de.olidoh.modplayer.ui.*
 import kotlinx.coroutines.delay
@@ -151,7 +153,13 @@ fun PlayerScreen(onClose: () -> Unit) {
         state.trackId?.let { id ->
             val isLiked = id in liked
             val inPlaylists by remember(id) { c.repo.playlistIdsFor(id) }.collectAsStateWithLifecycle(emptySet())
-            val userCount = inPlaylists.count { it != de.olidoh.modplayer.data.AppDatabase.LIKED_ID }
+            val allPlaylists by c.repo.playlists.collectAsStateWithLifecycle(emptyList())
+            // Automatische Listen („Mag ich“, „Mag ich Deluxe“) nicht als eigene Playlist mitzählen
+            val inTop = AppDatabase.TOP_ID in inPlaylists
+            val userNames = allPlaylists
+                .filter { it.playlist.id in inPlaylists && it.playlist.type == PlaylistType.USER }
+                .map { it.playlist.name }
+            val userCount = userNames.size
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilledTonalButton(onClick = { scope.launch { c.repo.setLiked(id, !isLiked) } }) {
                     Icon(if (isLiked) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder, null)
@@ -162,6 +170,23 @@ fun PlayerScreen(onClose: () -> Unit) {
                     Icon(Icons.AutoMirrored.Filled.PlaylistAdd, null)
                     Spacer(Modifier.width(8.dp))
                     Text(if (userCount > 0) "In $userCount Playlist" + (if (userCount > 1) "s" else "") else "Playlist")
+                }
+            }
+            if (inTop || userNames.isNotEmpty()) {
+                Spacer(Modifier.height(8.dp))
+                if (inTop) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Filled.Whatshot, null, tint = DeluxeOrange, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("In Mag ich Deluxe", style = MaterialTheme.typography.labelLarge, color = DeluxeOrange)
+                    }
+                }
+                if (userNames.isNotEmpty()) {
+                    Text(
+                        (if (userCount == 1) "Playlist: " else "Playlists: ") + userNames.joinToString(", "),
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                    )
                 }
             }
             if (playlistDialog) PlaylistMembershipDialog(id, state.title, onDismiss = { playlistDialog = false })
@@ -228,6 +253,9 @@ fun PlayerScreen(onClose: () -> Unit) {
         }
     }
 }
+
+/** Farbe von „Mag ich Deluxe“ wie auf der Startseite */
+private val DeluxeOrange = Color(0xFFC75B12)
 
 /** Fein abgestufte App-Lautstärke, zusätzlich zur Lautstärke des Handys. */
 @Composable
