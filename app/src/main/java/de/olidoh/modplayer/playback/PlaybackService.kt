@@ -79,6 +79,7 @@ class PlaybackService : MediaSessionService() {
         player.volume = volumeFor(c.settings.volume.value)
         attachListeners(player)
         handler.postDelayed(playCounter, 1_000)
+        liveGuard = RadioLiveGuard(player, handler).also { it.start() }
 
         // Beim Radio: „Weiter“ (Kopfhörer, Benachrichtigung, Auto) springt zum nächsten gespeicherten Sender
         val sessionPlayer = object : androidx.media3.common.ForwardingPlayer(player) {
@@ -100,6 +101,14 @@ class PlaybackService : MediaSessionService() {
             override fun seekToNext() { if (radio()) nextStation(player) else super.seekToNext() }
 
             override fun seekToNextMediaItem() { if (radio()) nextStation(player) else super.seekToNextMediaItem() }
+
+            // Radio nach einer Pause: live weiter statt an der alten Stelle
+            override fun play() { liveGuard?.beforePlay(); super.play() }
+
+            override fun setPlayWhenReady(playWhenReady: Boolean) {
+                if (playWhenReady && !player.playWhenReady) liveGuard?.beforePlay()
+                super.setPlayWhenReady(playWhenReady)
+            }
         }
 
         session = MediaSession.Builder(this, sessionPlayer)
@@ -141,6 +150,7 @@ class PlaybackService : MediaSessionService() {
     // --- Zählen für „Mag ich Deluxe“: ein Titel zählt erst, wenn seine ersten 45 Sekunden
     // am Stück gelaufen sind (ab Anfang, ohne Spulen). Pausieren unterbricht nicht. ---
     private val handler = Handler(Looper.getMainLooper())
+    private var liveGuard: RadioLiveGuard? = null
     private var countedMediaId: String? = null
     /** Wie lange der aktuelle Titel tatsächlich lief (für „nur kurz angehört“) */
     private var heardMediaId: String? = null
@@ -400,6 +410,7 @@ class PlaybackService : MediaSessionService() {
 
     override fun onDestroy() {
         handler.removeCallbacks(playCounter)
+        liveGuard?.stop()
         session?.run {
             player.release()
             release()
