@@ -30,6 +30,8 @@ data class PlayerUiState(
     val hasPrevious: Boolean = false,
     val error: String? = null,
     val parentId: String? = null,
+    /** Playlist, aus der gerade gespielt wird (0 = Bibliothek, null = nichts/Radio) */
+    val sourceId: Long? = null,
 ) {
     val isRadio: Boolean get() = mediaId?.startsWith(RADIO_PREFIX) == true
     val trackId: String? get() = mediaId?.takeIf { it.startsWith(TRACK_PREFIX) }?.removePrefix(TRACK_PREFIX)
@@ -92,6 +94,7 @@ class PlayerConnection(private val context: Context) {
             hasPrevious = c.hasPreviousMediaItem(),
             error = c.playerError?.let { it.cause?.message ?: it.errorCodeName },
             parentId = c.currentMediaItem?.mediaMetadata?.extras?.getString(EXTRA_PARENT),
+            sourceId = if (mediaId?.startsWith(TRACK_PREFIX) == true) c.currentMediaItem?.mediaMetadata?.extras?.getLong(EXTRA_SOURCE) ?: 0L else null,
         )
     }
 
@@ -103,13 +106,21 @@ class PlayerConnection(private val context: Context) {
         withController { it.volume = volumeFor(percent) }
     }
 
-    fun playTracks(tracks: List<Track>, startIndex: Int = 0, shuffle: Boolean = false, source: Long = 0) {
+    /**
+     * Spielt eine Titelliste. [startIndex] = null: von vorn bzw. bei Zufall mit einem zufälligen Titel.
+     * [shuffle] = null lässt die gemerkte Zufallseinstellung unverändert.
+     */
+    fun playTracks(tracks: List<Track>, startIndex: Int? = null, shuffle: Boolean? = null, source: Long = 0) {
         if (tracks.isEmpty()) return
         val covers = context.container.covers
         val items = tracks.map { it.toMediaItem(covers.cached(Cover(it.id, it.parentId)), source) }
         withController { c ->
-            c.shuffleModeEnabled = shuffle
-            val start = if (shuffle) tracks.indices.random() else startIndex.coerceIn(tracks.indices)
+            if (shuffle != null) c.shuffleModeEnabled = shuffle
+            val start = when {
+                startIndex != null -> startIndex.coerceIn(tracks.indices)
+                c.shuffleModeEnabled -> tracks.indices.random()
+                else -> 0
+            }
             c.setMediaItems(items, start, 0)
             c.prepare()
             c.play()
@@ -119,7 +130,6 @@ class PlayerConnection(private val context: Context) {
     fun playStation(station: RadioStation) {
         val item = station.toMediaItem()
         withController { c ->
-            c.shuffleModeEnabled = false
             c.setMediaItem(item)
             c.prepare()
             c.play()
