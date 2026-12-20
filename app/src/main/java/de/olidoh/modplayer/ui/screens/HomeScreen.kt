@@ -90,7 +90,7 @@ fun HomeScreen(nav: NavController) {
                 onClick = { nav.navigate(Routes.playlist(p.id)) },
                 onLongClick = {
                     // Lang drücken spielt die Playlist direkt ab
-                    scope.launch { c.player.playTracks(c.repo.playlistTracks(p.id).first()) }
+                    scope.launch { c.player.playTracks(c.repo.playlistTracks(p.id).first(), source = p.id) }
                 },
             )
         }

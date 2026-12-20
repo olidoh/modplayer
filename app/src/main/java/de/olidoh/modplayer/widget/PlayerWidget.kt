@@ -105,7 +105,6 @@ class PlayerWidget : AppWidgetProvider() {
                         val current = c.currentMediaItem?.mediaId?.removePrefix(RADIO_PREFIX)?.toLongOrNull()
                         val index = stations.indexOfFirst { it.id == current } // -1 (unbekannt) → erster Sender
                         val next = stations[(index + 1) % stations.size]
-                        c.shuffleModeEnabled = false
                         c.setMediaItem(next.toMediaItem())
                         c.prepare()
                         c.play()

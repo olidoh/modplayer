@@ -77,6 +77,9 @@ class PlaybackService : MediaSessionService() {
         )
 
         player.volume = volumeFor(c.settings.volume.value)
+        // Zufall und Wiederholen wie zuletzt eingestellt
+        player.shuffleModeEnabled = c.settings.shuffle
+        player.repeatMode = c.settings.repeatMode
         attachListeners(player)
         handler.postDelayed(playCounter, 1_000)
         liveGuard = RadioLiveGuard(player, handler).also { it.start() }
@@ -222,6 +225,8 @@ class PlaybackService : MediaSessionService() {
                 ) {
                     updateWidget(player)
                 }
+                if (events.contains(Player.EVENT_SHUFFLE_MODE_ENABLED_CHANGED)) c.settings.shuffle = player.shuffleModeEnabled
+                if (events.contains(Player.EVENT_REPEAT_MODE_CHANGED)) c.settings.repeatMode = player.repeatMode
                 if (events.containsAny(Player.EVENT_MEDIA_ITEM_TRANSITION, Player.EVENT_TIMELINE_CHANGED)) {
                     saveQueue(player)
                 }
@@ -270,7 +275,6 @@ class PlaybackService : MediaSessionService() {
             val index = stations.indexOfFirst { it.id == currentId } // -1 (nicht gespeichert) → erster Sender
             val next = stations[(index + 1) % stations.size]
             handler.post {
-                player.shuffleModeEnabled = false
                 player.setMediaItem(next.toMediaItem())
                 player.prepare()
                 player.play()
@@ -359,6 +363,7 @@ class PlaybackService : MediaSessionService() {
             .putString(KEY_MODE, MODE_TRACKS)
             .putString(KEY_IDS, ids.joinToString("\n"))
             .putInt(KEY_INDEX, player.currentMediaItemIndex)
+            .putLong(KEY_SOURCE, current?.mediaMetadata?.extras?.getLong(EXTRA_SOURCE) ?: 0L)
             .putLong(KEY_POS, player.currentPosition)
             .apply()
     }
@@ -389,15 +394,16 @@ class PlaybackService : MediaSessionService() {
         var ids = prefs.getString(KEY_IDS, null)?.split("\n")?.filter { it.isNotBlank() }.orEmpty()
         var index = prefs.getInt(KEY_INDEX, 0)
         var pos = prefs.getLong(KEY_POS, 0)
+        var source = prefs.getLong(KEY_SOURCE, 0)
         if (ids.isEmpty()) {
             // Noch nie etwas gespielt: mit „Mag ich“ starten
             ids = c.dao.playlistTracksOnce(AppDatabase.LIKED_ID).map { it.id }
-            index = 0; pos = 0
+            index = 0; pos = 0; source = AppDatabase.LIKED_ID
         }
         val byId = ids.chunked(500).flatMap { c.dao.tracksByIds(it) }.associateBy { it.id }
         val tracks = ids.mapNotNull { byId[it] }
         if (tracks.isEmpty()) throw IllegalStateException("Nichts zum Fortsetzen")
-        val items = tracks.map { it.toMediaItem(c.covers.cached(Cover(it.id, it.parentId))) }
+        val items = tracks.map { it.toMediaItem(c.covers.cached(Cover(it.id, it.parentId)), source) }
         return MediaSession.MediaItemsWithStartPosition(items, index.coerceIn(items.indices), pos)
     }
 
@@ -428,6 +434,7 @@ class PlaybackService : MediaSessionService() {
         private const val KEY_IDS = "ids"
         private const val KEY_INDEX = "index"
         private const val KEY_POS = "pos"
+        private const val KEY_SOURCE = "source"
         private const val KEY_MODE = "mode"
         private const val MODE_RADIO = "radio"
         private const val MODE_TRACKS = "tracks"
