@@ -39,16 +39,6 @@ class Settings(context: Context) {
     /** App-Lautstärke in Prozent (0–100), zusätzlich zur Lautstärke des Handys */
     val volume: StateFlow<Int> = _volume
 
-    /** Zufallswiedergabe und Wiederholen bleiben eingestellt, auch nach Neustart der App oder neuer Playlist */
-    var shuffle: Boolean
-        get() = prefs.getBoolean("shuffle", false)
-        set(value) = prefs.edit().putBoolean("shuffle", value).apply()
-
-    /** Player.REPEAT_MODE_* */
-    var repeatMode: Int
-        get() = prefs.getInt("repeat_mode", 0)
-        set(value) = prefs.edit().putInt("repeat_mode", value).apply()
-
     private val _syncEnabled = MutableStateFlow(prefs.getBoolean(KEY_SYNC, true))
     val syncEnabled: StateFlow<Boolean> = _syncEnabled
 

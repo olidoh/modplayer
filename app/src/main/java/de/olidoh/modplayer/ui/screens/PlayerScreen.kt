@@ -40,33 +40,6 @@ fun PlayerScreen(onClose: () -> Unit) {
     val scope = rememberCoroutineScope()
     val state by c.player.state.collectAsStateWithLifecycle()
     val liked by c.repo.likedIds.collectAsStateWithLifecycle(emptySet())
-    val playlists by c.repo.playlists.collectAsStateWithLifecycle(emptyList())
-    // Woher die Musik gerade kommt: Playlist-Name, Bibliothek oder Radio
-    val sourceName = when {
-        state.isRadio -> "Radio"
-        state.sourceId == null -> null
-        state.sourceId == 0L -> "Bibliothek"
-        else -> playlists.firstOrNull { it.playlist.id == state.sourceId }?.playlist?.name
-    }
-    val header: @Composable (Modifier) -> Unit = { modifier ->
-        Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onClose) { Icon(Icons.Filled.KeyboardArrowDown, "Schließen") }
-            if (sourceName != null) {
-                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(
-                        if (state.isRadio) "Läuft gerade" else "Läuft aus",
-                        style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Text(
-                        sourceName, style = MaterialTheme.typography.titleSmall,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                // Gleich breit wie der Schließen-Knopf, damit der Name mittig steht
-                Spacer(Modifier.width(48.dp))
-            }
-        }
-    }
 
     var position by remember { mutableLongStateOf(0L) }
     var dragging by remember { mutableStateOf<Float?>(null) }
@@ -248,7 +221,7 @@ fun PlayerScreen(onClose: () -> Unit) {
             // Querformat (Tablet, gedrehtes Handy): Cover links, Infos und Steuerung rechts
             Row(Modifier.fillMaxSize().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.fillMaxHeight().widthIn(max = w * 0.5f)) {
-                    header(Modifier.fillMaxWidth())
+                    IconButton(onClick = onClose) { Icon(Icons.Filled.KeyboardArrowDown, "Schließen") }
                     Box(Modifier.weight(1f).padding(8.dp), contentAlignment = Alignment.Center) {
                         artwork(Modifier.aspectRatio(1f, matchHeightConstraintsFirst = true))
                     }
@@ -267,7 +240,9 @@ fun PlayerScreen(onClose: () -> Unit) {
                 Modifier.fillMaxSize().padding(24.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                header(Modifier.fillMaxWidth())
+                Row(Modifier.fillMaxWidth()) {
+                    IconButton(onClick = onClose) { Icon(Icons.Filled.KeyboardArrowDown, "Schließen") }
+                }
                 Spacer(Modifier.weight(0.5f))
                 // Cover höchstens 45 % der Höhe, damit die Steuerung immer Platz hat
                 artwork(Modifier.widthIn(max = h * 0.45f).fillMaxWidth(0.8f).aspectRatio(1f))

@@ -189,12 +189,11 @@ fun EmptyHint(text: String) {
 fun ShuffleToggle(tracks: List<Track>, enabled: Boolean = true, source: Long = 0) {
     val c = LocalContext.current.container
     val player by c.player.state.collectAsStateWithLifecycle()
-    // Zeigt immer die gemerkte Einstellung, auch wenn gerade nichts läuft
-    val on = player.shuffle
-    // Zufall aus und keine Musik (oder Radio): sofort ein zufälliges Lied dieser Liste starten, Zufall bleibt an.
-    // Sonst nur umschalten; ein laufender Titel spielt weiter, danach geht es zufällig weiter.
+    val on = player.shuffle && player.isPlaying && !player.isRadio
+    // Läuft nichts (oder nur pausiert/Radio): sofort ein zufälliges Lied dieser Liste starten, Zufall bleibt an.
+    // Läuft schon Musik: nur umschalten, der aktuelle Titel spielt weiter, danach geht es zufällig weiter.
     val onClick = {
-        if (player.isRadio || (!player.isPlaying && !player.shuffle)) c.player.playTracks(tracks, shuffle = true, source = source)
+        if (!player.isPlaying || player.isRadio) c.player.playTracks(tracks, shuffle = true, source = source)
         else c.player.toggleShuffle()
     }
     if (on) {
